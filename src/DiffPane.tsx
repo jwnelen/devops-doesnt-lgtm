@@ -1,0 +1,84 @@
+import { getLang } from '@git-diff-view/react';
+import { useEffect, useMemo, useState } from 'react';
+import { getBlob, type Change, type Thread } from './ado.ts';
+import type { Theme } from './App.tsx';
+import { anchorOf, CodeDiff, emptyItems, itemsAt, type LineItems, type Side } from './CodeDiff.tsx';
+import { drafts as store, isThreadDraft, type Draft } from './drafts.ts';
+import { NotebookDiff } from './Notebook.tsx';
+import { parseNotebook } from './notebook.ts';
+import { NewThreadDraft, ThreadCard } from './Threads.tsx';
+import { ErrorBox, Spinner } from './ui.tsx';
+const blobs = new Map<string, Promise<string>>(); // objectIds are content hashes, so caching forever is safe
+
+// Extensions shiki knows under another name.
+const LANG_ALIASES: Record<string, string> = { csproj: 'xml', props: 'xml', targets: 'xml', resx: 'xml', config: 'xml', nuspec: 'xml', Dockerfile: 'docker', cshtml: 'razor', tf: 'hcl', arb: 'json', ipynb: 'json' };
+const langOf = (path: string) => { const l = getLang(path.split('/').pop()!); return LANG_ALIASES[l] ?? l; };
+const isBinary = (s: string) => s.slice(0, 8000).includes('\u0000');
+const isData = (path: string) => /\.(csv|parquet)$/i.test(path); // data files can be huge and are not reviewed, so never fetched
+
+export function DiffPane({ change, repo, pr, iteration, threads, drafts, me, theme, split, wrap }: {
+  change: Change; repo: string; pr: number; iteration: number; threads: Thread[]; drafts: Draft[]; me: string; theme: Theme; split: boolean; wrap: boolean;
+}) {
+  const [content, setContent] = useState<{ old: string; new: string; error?: string }>();
+  const [view, setView] = useState<'rendered' | 'raw'>('rendered');
+  const path = change.item.path;
+
+  useEffect(() => {
+    if (isData(change.item.path)) return;
+    let live = true;
+    setContent(undefined);
+    const load = (id?: string) => { if (!id) return Promise.resolve(''); if (!blobs.has(id)) blobs.set(id, getBlob(repo, id)); return blobs.get(id)!; };
+    Promise.all([load(change.item.originalObjectId), load(change.item.objectId)])
+      .then(([o, n]) => live && setContent({ old: o, new: n }), (e) => live && setContent({ old: '', new: '', error: String(e.message) }));
+    return () => { live = false; };
+  }, [repo, change]);
+
+  const fileDrafts = useMemo(() => drafts.filter(isThreadDraft).filter((d) => d.path === path), [drafts, path]);
+  const items = useMemo(() => {
+    const it = emptyItems();
+    for (const x of [...threads, ...fileDrafts]) {
+      const a = anchorOf(x);
+      if (a) { const slot = itemsAt(it, a.side, a.line); if ('comments' in x) slot.threads.push(x); else slot.drafts.push(x); }
+    }
+    return it;
+  }, [threads, fileDrafts]);
+  const notebook = useMemo(() => {
+    if (!path.endsWith('.ipynb') || !content || content.error) return undefined;
+    const o = parseNotebook(content.old), n = parseNotebook(content.new);
+    return o && n ? { old: o, new: n } : undefined;
+  }, [path, content]);
+
+  if (isData(path)) return <div className="empty">Data file, not shown.</div>;
+  if (!content) return <Spinner label="Loading file…" />;
+  if (content.error) return <ErrorBox error={content.error} />;
+  if (isBinary(content.old) || isBinary(content.new)) return <div className="empty">Binary file, not shown.</div>;
+
+  /** Drafts always anchor to lines of the real file, which is what Azure DevOps stores. */
+  const addDraft = (side: Side, line: number, text: string) => {
+    const lines = (side === 'left' ? content.old : content.new).split('\n');
+    store.add({ repo, pr, iteration, text, path, trackingId: change.changeTrackingId, side, start: line, end: line, endOffset: (lines[line - 1]?.length ?? 0) + 1 });
+  };
+  const renderItems = (data: LineItems) => (
+    <div className="inline-comments">
+      {data.threads.map((t) => <ThreadCard key={t.id} thread={t} drafts={drafts} me={me} repo={repo} pr={pr} />)}
+      {data.drafts.map((d) => <NewThreadDraft key={d.id} draft={d} me={me} />)}
+    </div>
+  );
+
+  return (
+    <>
+      {notebook && (
+        <div className="view-switch">
+          <div className="segmented" role="group" aria-label="Notebook view">
+            <button aria-pressed={view === 'rendered'} onClick={() => setView('rendered')}>Notebook</button>
+            <button aria-pressed={view === 'raw'} onClick={() => setView('raw')}>Raw JSON</button>
+          </div>
+        </div>
+      )}
+      {notebook && view === 'rendered'
+        ? <NotebookDiff old={notebook.old} new={notebook.new} threads={threads} drafts={fileDrafts} addDraft={addDraft} renderItems={renderItems} theme={theme} split={split} wrap={wrap} />
+        : <CodeDiff oldText={content.old} newText={content.new} name={path.split('/').pop()!} lang={langOf(path)} items={items} onAdd={addDraft}
+            renderItems={renderItems} theme={theme} split={split} wrap={wrap} />}
+    </>
+  );
+}

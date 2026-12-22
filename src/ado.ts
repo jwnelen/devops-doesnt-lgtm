@@ -1,0 +1,161 @@
+// Thin typed client for the Azure DevOps REST calls this app makes (through the local /ado proxy).
+
+const API = 'api-version=7.1';
+
+export type Identity = { id: string; displayName: string; uniqueName?: string };
+export type Repo = { id: string; name: string; webUrl: string; isDisabled?: boolean };
+export type Reviewer = Identity & { vote: number; isRequired?: boolean; isContainer?: boolean };
+export type PullRequest = {
+  pullRequestId: number;
+  title: string;
+  description?: string;
+  status: string;
+  isDraft: boolean;
+  createdBy: Identity;
+  creationDate: string;
+  sourceRefName: string;
+  targetRefName: string;
+  mergeStatus?: string;
+  reviewers: Reviewer[];
+  repository: { id: string; name: string };
+  labels?: { name: string; active: boolean }[];
+};
+export type Iteration = {
+  id: number;
+  sourceRefCommit: { commitId: string };
+  commonRefCommit: { commitId: string };
+};
+export type Change = {
+  changeTrackingId: number;
+  changeType: string;
+  originalPath?: string;
+  item: { path: string; objectId?: string; originalObjectId?: string; isFolder?: boolean };
+};
+export type Position = { line: number; offset: number };
+export type Comment = {
+  id: number;
+  parentCommentId: number;
+  author: Identity;
+  content?: string;
+  publishedDate: string;
+  commentType: string | number;
+  isDeleted?: boolean;
+};
+export type Thread = {
+  id: number;
+  status?: string;
+  publishedDate: string;
+  comments: Comment[];
+  isDeleted?: boolean;
+  threadContext?: {
+    filePath: string;
+    leftFileStart?: Position;
+    leftFileEnd?: Position;
+    rightFileStart?: Position;
+    rightFileEnd?: Position;
+  } | null;
+};
+export type LineStats = { added: number; deleted: number };
+
+async function ado(path: string, init?: RequestInit): Promise<Response> {
+  const r = await fetch('/ado' + path, init);
+  if (!r.ok) throw new Error(`${r.status}: ${(await r.text()).slice(0, 300)}`);
+  return r;
+}
+const json = async <T>(path: string, init?: RequestInit): Promise<T> => (await ado(path, init)).json();
+const send = (method: string, path: string, body: unknown) =>
+  json(path, { method, body: JSON.stringify(body) });
+
+const repoPath = (repo: string) => `/_apis/git/repositories/${repo}`;
+const prPath = (repo: string, pr: number) => `${repoPath(repo)}/pullRequests/${pr}`;
+
+export const getMe = async () =>
+  (await json<{ authenticatedUser: { id: string; providerDisplayName: string } }>('/_apis/connectionData')).authenticatedUser;
+
+/** Ids of the repos you starred in Azure DevOps. Empty when the token may not read favorites. */
+export const listFavoriteRepoIds = async () =>
+  (await json<{ value: { artifactId: string }[] }>('/_apis/Favorite/Favorites?artifactType=Microsoft.TeamFoundation.Git.Repository&api-version=7.1-preview.1')
+    .catch(() => ({ value: [] }))).value.map((f) => f.artifactId);
+
+export const listRepos = async () =>
+  (await json<{ value: Repo[] }>(`/_apis/git/repositories?${API}`)).value
+    .filter((r) => !r.isDisabled)
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+export const listPullRequests = async (repo: string) =>
+  (await json<{ value: PullRequest[] }>(`${repoPath(repo)}/pullrequests?searchCriteria.status=active&$top=300&${API}`)).value;
+
+export const getPullRequest = (repo: string, pr: number) => json<PullRequest>(`${prPath(repo, pr)}?${API}`);
+
+export const listIterations = async (repo: string, pr: number) =>
+  (await json<{ value: Iteration[] }>(`${prPath(repo, pr)}/iterations?${API}`)).value;
+
+export const listChanges = async (repo: string, pr: number, iteration: number) =>
+  // shortcut: one page of up to 2000 changed files, add $skip paging if a PR ever exceeds that.
+  (await json<{ changeEntries: Change[] }>(`${prPath(repo, pr)}/iterations/${iteration}/changes?$compareTo=0&$top=2000&${API}`))
+    .changeEntries.filter((c) => !c.item.isFolder)
+    // Deleted files come back with item.path null and only originalPath set.
+    .map((c) => ({ ...c, item: { ...c.item, path: c.item.path ?? c.originalPath! } }));
+
+/** Threads with positions tracked to the given iteration, so they line up with the diff we show. */
+export const listThreads = async (repo: string, pr: number, iteration: number) =>
+  (await json<{ value: Thread[] }>(`${prPath(repo, pr)}/threads?$iteration=${iteration}&$baseIteration=0&${API}`)).value
+    .filter((t) => !t.isDeleted);
+
+/** Number of human comments on a PR, for the list. */
+export const countComments = async (repo: string, pr: number) =>
+  (await json<{ value: Thread[] }>(`${prPath(repo, pr)}/threads?${API}`)).value
+    .filter((t) => !t.isDeleted).reduce((n, t) => n + t.comments.filter(isTextComment).length, 0);
+
+export async function getBlob(repo: string, objectId?: string): Promise<string> {
+  if (!objectId) return ''; // added or deleted file
+  return (await ado(`${repoPath(repo)}/blobs/${objectId}?$format=octetStream&${API}`)).text();
+}
+
+/** +/- line counts per path, via the same API the Azure DevOps UI uses. It accepts at most 10 files per call. */
+export async function getLineStats(repo: string, base: string, target: string, changes: Change[]) {
+  const stats = new Map<string, LineStats>();
+  const chunks = [];
+  for (let i = 0; i < changes.length; i += 10) chunks.push(changes.slice(i, i + 10));
+  await Promise.all(chunks.map(async (chunk) => {
+    const res = await json<{ value: { path?: string; originalPath?: string; lineDiffBlocks: { changeType: string; originalLinesCount: number; modifiedLinesCount: number }[] }[] }>(
+      `${repoPath(repo)}/FileDiffs?${API}`,
+      { method: 'POST', body: JSON.stringify({ baseVersionCommit: base, targetVersionCommit: target, fileDiffParams: chunk.map(fileDiffParam) }) },
+    );
+    res.value.forEach((f, i) => {
+      const s = { added: 0, deleted: 0 };
+      for (const b of f.lineDiffBlocks) if (b.changeType !== 'none') { s.added += b.modifiedLinesCount; s.deleted += b.originalLinesCount; }
+      stats.set(chunk[i].item.path, s);
+    });
+  }));
+  return stats;
+}
+
+// FileDiffs rejects a path that does not exist on one side, so added and deleted files name only one side.
+export function fileDiffParam(c: Change) {
+  if (c.changeType.includes('add')) return { path: c.item.path };
+  if (c.changeType.includes('delete')) return { originalPath: c.item.path };
+  return { path: c.item.path, originalPath: c.originalPath ?? c.item.path };
+}
+
+export const createThread = (repo: string, pr: number, body: unknown) => send('POST', `${prPath(repo, pr)}/threads?${API}`, body);
+export const replyToThread = (repo: string, pr: number, thread: number, parentCommentId: number, content: string) =>
+  send('POST', `${prPath(repo, pr)}/threads/${thread}/comments?${API}`, { content, parentCommentId, commentType: 1 });
+export const setThreadStatus = (repo: string, pr: number, thread: number, status: ThreadStatus) =>
+  send('PATCH', `${prPath(repo, pr)}/threads/${thread}?${API}`, { status: STATUS_CODES[status] });
+export const vote = (repo: string, pr: number, reviewerId: string, value: number) =>
+  send('PUT', `${prPath(repo, pr)}/reviewers/${reviewerId}?${API}`, { vote: value });
+
+export const THREAD_STATUSES = { active: 'Active', pending: 'Pending', fixed: 'Resolved', wontFix: "Won't fix", closed: 'Closed', byDesign: 'By design' } as const;
+export type ThreadStatus = keyof typeof THREAD_STATUSES;
+const STATUS_CODES: Record<ThreadStatus, number> = { active: 1, fixed: 2, wontFix: 3, closed: 4, byDesign: 5, pending: 6 };
+
+export const VOTES = [
+  { value: 10, label: 'Approve' },
+  { value: 5, label: 'Approve with suggestions' },
+  { value: -5, label: 'Wait for author' },
+  { value: -10, label: 'Reject' },
+] as const;
+
+export const isTextComment = (c: Comment) => !c.isDeleted && (c.commentType === 'text' || c.commentType === 1);
+export const branch = (ref: string) => ref.replace(/^refs\/heads\//, '');

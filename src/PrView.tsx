@@ -1,0 +1,327 @@
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import {
+  branch, createThread, getLineStats, getPullRequest, isTextComment, listChanges, listIterations, listThreads, replyToThread,
+  setThreadStatus, vote, VOTES, type Change, type PullRequest, type Thread,
+} from './ado.ts';
+import { useApp } from './App.tsx';
+import { DiffPane } from './DiffPane.tsx';
+import { drafts as store, isThreadDraft, publishOrder, threadBody, usePrDrafts, type Draft, type ReplyDraft, type ThreadDraft } from './drafts.ts';
+import { fileIconUrl } from './file-icons.ts';
+import { changeBadge, FileTree, LineCounts } from './FileTree.tsx';
+import { Composer, DraftComment, NewThreadDraft, ThreadCard } from './Threads.tsx';
+import { saved } from './state.ts';
+import { buildTree, flatten, foldersContaining } from './tree.ts';
+import { Avatar, ErrorBox, Icon, Markdown, Spinner, timeAgo, useAsync, VOTE_STYLE } from './ui.tsx';
+
+export function PrView({ repoId, prId, tab }: { repoId: string; prId: number; tab: 'overview' | 'files' }) {
+  const { repos, me } = useApp();
+  const repo = repos.find((r) => r.id === repoId);
+  const drafts = usePrDrafts(repoId, prId);
+  const [submitting, setSubmitting] = useState(false);
+  const [summary, setSummary] = useState(''); // lives here so closing the dialog keeps what you typed
+
+  const data = useAsync(async () => {
+    const [pr, iterations] = await Promise.all([getPullRequest(repoId, prId), listIterations(repoId, prId)]);
+    const it = iterations.at(-1)!;
+    const [changes, threads] = await Promise.all([listChanges(repoId, prId, it.id), listThreads(repoId, prId, it.id)]);
+    return { pr, it, changes, threads: threads.filter((t) => t.comments.some(isTextComment)) };
+  }, [repoId, prId]);
+  const d = data.data;
+  const stats = useAsync(async () => (d ? getLineStats(repoId, d.it.commonRefCommit.commitId, d.it.sourceRefCommit.commitId, d.changes) : undefined), [d]);
+
+  if (data.error) return <main className="page"><ErrorBox error={data.error} /></main>;
+  if (!d) return <main className="page"><Spinner label="Loading pull request…" /></main>;
+
+  const { pr } = d;
+  const totals = [...(stats.data?.values() ?? [])].reduce((a, s) => ({ added: a.added + s.added, deleted: a.deleted + s.deleted }), { added: 0, deleted: 0 });
+  const base = `#/pr/${repoId}/${prId}`;
+
+  return (
+    <div className="pr-view">
+      <header className="pr-header">
+        <div className="pr-header-main">
+          <a className="back-link" href="#/"><Icon name="arrowLeft" size={14} />{repo?.name ?? 'Pull requests'}</a>
+          <h1>{pr.title} <span className="muted">!{pr.pullRequestId}</span></h1>
+          <div className="pr-meta">
+            {pr.isDraft ? <span className="pill">Draft</span> : <span className="pill pill-brand">Active</span>}
+            <Avatar name={pr.createdBy.displayName} size={20} />
+            <span><strong>{pr.createdBy.displayName}</strong> wants to merge <code>{branch(pr.sourceRefName)}</code> into <code>{branch(pr.targetRefName)}</code> · {timeAgo(pr.creationDate)}</span>
+          </div>
+        </div>
+        <div className="pr-header-actions">
+          {repo && <a className="button button-ghost" href={`${repo.webUrl}/pullrequest/${prId}`} target="_blank" rel="noreferrer"><Icon name="external" size={14} />Azure DevOps</a>}
+          <button className="button button-primary" onClick={() => setSubmitting(true)}>
+            Submit review{drafts.length > 0 && <span className="button-count">{drafts.length}</span>}
+          </button>
+        </div>
+      </header>
+
+      <nav className="tabs" aria-label="Pull request sections">
+        <a href={base} aria-current={tab === 'overview' ? 'page' : undefined}>Overview <span className="tab-count">{d.threads.filter((t) => !t.threadContext).length}</span></a>
+        <a href={`${base}/files`} aria-current={tab === 'files' ? 'page' : undefined}>
+          Files <span className="tab-count">{d.changes.length}</span>
+          {stats.data && <LineCounts s={totals} />}
+        </a>
+      </nav>
+
+      {tab === 'overview'
+        ? <Overview pr={pr} threads={d.threads} drafts={drafts} repoId={repoId} me={me?.name ?? 'You'} iteration={d.it.id} />
+        : <Files changes={d.changes} threads={d.threads} drafts={drafts} stats={stats.data} repoId={repoId} prId={prId} iteration={d.it.id} me={me?.name ?? 'You'} />}
+
+      {submitting && <SubmitDialog pr={pr} drafts={drafts} threads={d.threads} iteration={d.it.id} repoId={repoId} summary={summary} setSummary={setSummary}
+        onClose={() => setSubmitting(false)} onDone={data.reload} />}
+    </div>
+  );
+}
+
+function Overview({ pr, threads, drafts, repoId, me, iteration }: { pr: PullRequest; threads: Thread[]; drafts: Draft[]; repoId: string; me: string; iteration: number }) {
+  const general = threads.filter((t) => !t.threadContext);
+  const fileThreads = threads.filter((t) => t.threadContext);
+  const newGeneral = drafts.filter(isThreadDraft).filter((x) => !x.path);
+  return (
+    <div className="overview">
+      <div className="overview-main">
+        <section className="card">
+          <h2>Description</h2>
+          {pr.description ? <Markdown text={pr.description} /> : <p className="muted">No description.</p>}
+        </section>
+        <section className="card">
+          <h2>Discussion</h2>
+          {general.map((t) => <ThreadCard key={t.id} thread={t} drafts={drafts} me={me} repo={repoId} pr={pr.pullRequestId} />)}
+          {newGeneral.map((x) => <NewThreadDraft key={x.id} draft={x} me={me} />)}
+          <Composer autoFocus={false} placeholder="Add a general comment" onSave={(text) => store.add({ repo: repoId, pr: pr.pullRequestId, iteration, text })} />
+        </section>
+        {fileThreads.length > 0 && (
+          <section className="card">
+            <h2>File comments</h2>
+            {fileThreads.map((t) => <ThreadCard key={t.id} thread={t} drafts={drafts} me={me} repo={repoId} pr={pr.pullRequestId} showPath />)}
+          </section>
+        )}
+      </div>
+      <aside className="overview-side card">
+        <h2>Reviewers</h2>
+        <ul className="reviewers">
+          {pr.reviewers.map((r) => (
+            <li key={r.id}>
+              <Avatar name={r.displayName} />
+              <span className="reviewer-name">{r.displayName.replace(/^\[.*?\]\\/, '')}{r.isRequired && <span className="muted"> · required</span>}</span>
+              <span className={`pill pill-${VOTE_STYLE[r.vote]?.tone}`}>{VOTE_STYLE[r.vote]?.label}</span>
+            </li>
+          ))}
+          {!pr.reviewers.length && <li className="muted">No reviewers</li>}
+        </ul>
+      </aside>
+    </div>
+  );
+}
+
+function Files({ changes, threads, drafts, stats, repoId, prId, iteration, me }: {
+  changes: Change[]; threads: Thread[]; drafts: Draft[]; stats?: Map<string, { added: number; deleted: number }>; repoId: string; prId: number; iteration: number; me: string;
+}) {
+  const { theme } = useApp();
+  const [query, setQuery] = useState('');
+  const [split, setSplit] = useState(() => localStorage.getItem('split') !== 'false');
+  const [wrap, setWrap] = useState(() => localStorage.getItem('wrap') === 'true');
+  const [sideWidth, setSideWidth] = useState(() => Number(localStorage.getItem('sidebarWidth')) || DEFAULT_SIDEBAR);
+  const viewedKey = `viewed:${repoId}:${prId}`;
+  // Viewed remembers the file version, so a file changed by a new push shows up as unviewed again (like GitHub).
+  const [viewedMap, setViewedMap] = useState<Record<string, string>>(() => saved.get(viewedKey) ?? {});
+  const isViewed = (c: Change) => viewedMap[c.item.path] === (c.item.objectId ?? 'deleted');
+  const setViewed = (cs: Change[], on: boolean) => {
+    const next = { ...viewedMap };
+    for (const c of cs) if (on) next[c.item.path] = c.item.objectId ?? 'deleted'; else delete next[c.item.path];
+    setViewedMap(next);
+    saved.set(viewedKey, next);
+    return next;
+  };
+  const [collapsed, setCollapsedSet] = useState<Set<string>>(new Set());
+  const setCollapsed = (paths: string[], collapse: boolean) =>
+    setCollapsedSet((s) => { const n = new Set(s); for (const p of paths) if (collapse) n.add(p); else n.delete(p); return n; });
+  // Ticking the last unviewed file of a folder collapses that folder, the same as marking the whole folder viewed.
+  const toggleViewed = (c: Change) => {
+    const next = setViewed([c], !isViewed(c));
+    if (!next[c.item.path]) return;
+    const done = foldersContaining(tree, c.item.path).find((f) => flatten(f.children).every((x) => next[x.item.path] === (x.item.objectId ?? 'deleted')));
+    if (done) setCollapsed([done.path], true);
+  };
+
+  const tree = useMemo(() => buildTree(changes.filter((c) => c.item.path.toLowerCase().includes(query.toLowerCase())), (c) => c.item.path), [changes, query]);
+  const ordered = useMemo(() => flatten(buildTree(changes, (c) => c.item.path)), [changes]);
+  // The open file lives in the URL (#/pr/…/files?file=/path), so reloads and bookmarks keep it.
+  const [selected, setSelected] = useState(() => new URLSearchParams(location.hash.split('?')[1]).get('file') ?? ordered[0]?.item.path);
+  const select = (c: Change) => {
+    setSelected(c.item.path);
+    history.replaceState(null, '', `#/pr/${repoId}/${prId}/files?file=${encodeURIComponent(c.item.path)}`);
+  };
+  const current = changes.find((c) => c.item.path === selected) ?? ordered[0];
+  const idx = ordered.indexOf(current);
+  const diffRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { diffRef.current?.scrollTo({ top: 0 }); }, [current]);
+
+  const byPath = useMemo(() => {
+    const m = new Map<string, Thread[]>();
+    for (const t of threads) if (t.threadContext) m.set(t.threadContext.filePath, [...(m.get(t.threadContext.filePath) ?? []), t]);
+    return m;
+  }, [threads]);
+  const counts = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const [p, ts] of byPath) m.set(p, ts.filter((t) => t.status === 'active' || t.status === 'pending').length);
+    for (const x of drafts) if (isThreadDraft(x) && x.path) m.set(x.path, (m.get(x.path) ?? 0) + 1);
+    return m;
+  }, [byPath, drafts]);
+  const viewedCount = changes.filter(isViewed).length;
+
+  if (!current) return <div className="empty">This pull request has no file changes.</div>;
+  const [, letter, tone] = changeBadge(current.changeType);
+  const pref = (key: string, set: (v: boolean) => void) => (v: boolean) => { set(v); localStorage.setItem(key, String(v)); };
+
+  return (
+    <div className="files" style={{ gridTemplateColumns: `${sideWidth}px 1fr` }}>
+      <aside className="files-side">
+        <div className="files-side-head">
+          <label className="search">
+            <Icon name="search" />
+            <input placeholder="Filter files" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Filter files" />
+          </label>
+          <div className="viewed-progress" title={`${viewedCount} of ${changes.length} files viewed`}>
+            <span className="progress"><span style={{ width: `${(viewedCount / changes.length) * 100}%` }} /></span>
+            <span className="muted">{viewedCount}/{changes.length} viewed</span>
+          </div>
+        </div>
+        <FileTree nodes={tree} selected={current.item.path} onSelect={select} stats={stats} viewed={isViewed} setViewed={setViewed}
+          comments={counts} collapsed={collapsed} setCollapsed={setCollapsed} />
+        <ResizeHandle width={sideWidth} onChange={setSideWidth} />
+      </aside>
+      <section className="files-main">
+        <div className="file-head">
+          <img className="file-icon" src={fileIconUrl(current.item.path)} alt="" />
+          <code className="file-path" title={current.item.path}>
+            {current.originalPath && current.originalPath !== current.item.path && <span className="muted">{current.originalPath} → </span>}
+            {current.item.path}
+          </code>
+          <LineCounts s={stats?.get(current.item.path)} />
+          <span className={`change-badge tone-${tone}`} title={current.changeType}>{letter}</span>
+          <span className="topbar-spacer" />
+          <div className="segmented" role="group" aria-label="Diff layout">
+            <button aria-pressed={split} onClick={() => pref('split', setSplit)(true)}>Split</button>
+            <button aria-pressed={!split} onClick={() => pref('split', setSplit)(false)}>Unified</button>
+          </div>
+          <label className="check"><input type="checkbox" checked={wrap} onChange={(e) => pref('wrap', setWrap)(e.target.checked)} />Wrap</label>
+          <label className="check check-viewed"><input type="checkbox" checked={isViewed(current)} onChange={() => toggleViewed(current)} />Viewed</label>
+          <button className="icon-button" disabled={idx <= 0} onClick={() => select(ordered[idx - 1])} aria-label="Previous file"><Icon name="chevronLeft" size={14} /></button>
+          <button className="icon-button" disabled={idx >= ordered.length - 1} onClick={() => select(ordered[idx + 1])} aria-label="Next file"><Icon name="chevronRight" size={14} /></button>
+        </div>
+        <div className="diff-scroll" ref={diffRef}>
+          <DiffPane key={current.item.path} change={current} repo={repoId} pr={prId} iteration={iteration} threads={byPath.get(current.item.path) ?? []}
+            drafts={drafts} me={me} theme={theme} split={split} wrap={wrap} />
+        </div>
+      </section>
+    </div>
+  );
+}
+
+const DEFAULT_SIDEBAR = 320;
+const clampWidth = (w: number) => Math.round(Math.min(Math.max(w, 200), window.innerWidth * 0.7));
+
+/** Drag (or use the arrow keys) to resize the sidebar; double-click resets it. The width is remembered. */
+function ResizeHandle({ width, onChange }: { width: number; onChange: (w: number) => void }) {
+  const set = (w: number) => { const c = clampWidth(w); onChange(c); localStorage.setItem('sidebarWidth', String(c)); };
+  const startDrag = (e: ReactPointerEvent) => {
+    const startX = e.clientX;
+    const move = (ev: PointerEvent) => set(width + ev.clientX - startX);
+    const stop = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', stop); document.body.classList.remove('resizing'); };
+    document.body.classList.add('resizing'); // keeps the col-resize cursor and stops text selection while dragging
+    addEventListener('pointermove', move);
+    addEventListener('pointerup', stop);
+  };
+  return (
+    <div className="resize-handle" role="separator" aria-orientation="vertical" aria-label="Resize file list" tabIndex={0}
+      aria-valuenow={width} aria-valuemin={200} onPointerDown={startDrag} onDoubleClick={() => set(DEFAULT_SIDEBAR)}
+      onKeyDown={(e) => { if (e.key === 'ArrowLeft') set(width - 24); if (e.key === 'ArrowRight') set(width + 24); }} />
+  );
+}
+
+function SubmitDialog({ pr, drafts, threads, iteration, repoId, summary, setSummary, onClose, onDone }: {
+  pr: PullRequest; drafts: Draft[]; threads: Thread[]; iteration: number; repoId: string; summary: string; setSummary: (s: string) => void; onClose: () => void; onDone: () => void;
+}) {
+  const { me } = useApp();
+  const ref = useRef<HTMLDialogElement>(null);
+  const [verdict, setVerdict] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  useEffect(() => { ref.current?.showModal(); }, []);
+
+  // Comments and replies, read back as rendered Markdown: general ones first, then by file and line.
+  const written = drafts.filter((x): x is ThreadDraft | ReplyDraft => isThreadDraft(x) || x.kind === 'reply')
+    .sort((a, b) => order(a).localeCompare(order(b)) || ((a as ThreadDraft).start ?? 0) - ((b as ThreadDraft).start ?? 0));
+  function order(x: ThreadDraft | ReplyDraft) { return isThreadDraft(x) ? (x.path ? `1${x.path}` : '0') : '2'; }
+  function where(x: ThreadDraft | ReplyDraft) {
+    if (!isThreadDraft(x)) return `Reply on ${threads.find((t) => t.id === x.threadId)?.threadContext?.filePath ?? 'the discussion'}`;
+    return x.path ? `${x.path}:${x.start}${x.side === 'left' ? ' (old)' : ''}` : 'General comment';
+  }
+  const n = (kind: string) => drafts.filter((x) => (isThreadDraft(x) ? 'thread' : x.kind) === kind).length;
+  const submit = async () => {
+    setBusy(true); setError(undefined);
+    try {
+      if (summary.trim()) {
+        await createThread(repoId, pr.pullRequestId, threadBody({ id: '', repo: repoId, pr: pr.pullRequestId, iteration, text: summary.trim() }));
+        setSummary(''); // posted: a retry after a later failure must not post it twice
+      }
+      for (const x of publishOrder(drafts)) {
+        if (isThreadDraft(x)) await createThread(repoId, pr.pullRequestId, threadBody(x));
+        else if (x.kind === 'reply') await replyToThread(repoId, pr.pullRequestId, x.threadId, x.parentCommentId, x.text);
+        else await setThreadStatus(repoId, pr.pullRequestId, x.threadId, x.status);
+        store.remove(x.id); // only once posted, so a failure keeps the rest
+      }
+      if (verdict !== null && me) await vote(repoId, pr.pullRequestId, me.id, verdict);
+      onDone();
+      onClose();
+    } catch (e) {
+      setError(`Stopped: ${(e as Error).message}. Unpublished drafts are kept.`);
+      onDone();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <dialog ref={ref} className="dialog" onClose={onClose}>
+      <h2>Submit review</h2>
+      <p className="muted">Everything below is posted to !{pr.pullRequestId} at once. The author is notified.</p>
+      <ul className="summary">
+        <li><strong>{n('thread')}</strong> new comment{n('thread') === 1 ? '' : 's'}</li>
+        <li><strong>{n('reply')}</strong> repl{n('reply') === 1 ? 'y' : 'ies'}</li>
+        <li><strong>{n('status')}</strong> status change{n('status') === 1 ? '' : 's'}</li>
+      </ul>
+      {written.length > 0 && (
+        <section className="review-drafts" aria-label="Your comments">
+          {written.map((x) => (
+            <div key={x.id} className="review-draft">
+              <div className="review-draft-where muted">{where(x)}</div>
+              <DraftComment draft={x} author={me?.name ?? 'You'} />
+            </div>
+          ))}
+        </section>
+      )}
+      <label className="review-summary">
+        <span>Overall comment <span className="muted">(optional, Markdown, posted as a general PR comment)</span></span>
+        <textarea value={summary} onChange={(e) => setSummary(e.target.value)} placeholder="Summarize your review" />
+      </label>
+      <fieldset className="verdicts">
+        <legend>Vote</legend>
+        <label><input type="radio" name="vote" checked={verdict === null} onChange={() => setVerdict(null)} />Comment only (keep current vote)</label>
+        {VOTES.map((v) => (
+          <label key={v.value}><input type="radio" name="vote" checked={verdict === v.value} onChange={() => setVerdict(v.value)} />{v.label}</label>
+        ))}
+      </fieldset>
+      {error && <ErrorBox error={error} />}
+      <div className="dialog-actions">
+        <button className="button button-ghost" onClick={onClose} disabled={busy}>Cancel</button>
+        <button className="button button-primary" onClick={submit} disabled={busy || (!drafts.length && !summary.trim() && verdict === null)}>
+          {busy ? 'Publishing…' : 'Publish'}
+        </button>
+      </div>
+    </dialog>
+  );
+}
+

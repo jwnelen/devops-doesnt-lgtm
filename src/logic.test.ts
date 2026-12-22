@@ -1,0 +1,118 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { buildTree, flatten, folderPaths, foldersContaining } from './tree.ts';
+import { fileDiffParam } from './ado.ts';
+import { isAllowed } from '../server/proxy.mjs';
+
+// drafts.ts touches localStorage on import.
+globalThis.localStorage = { getItem: () => null, setItem: () => {} } as unknown as Storage;
+const { threadBody, publishOrder } = await import('./drafts.ts');
+
+test('tree merges single-child folders and lists folders first', () => {
+  const tree = buildTree(['/src/app/b.ts', '/src/app/a.ts', '/src/app/lib/c.ts', '/README.md'], (p) => p);
+  assert.deepEqual(tree.map((n) => n.name), ['src/app', 'README.md']);
+  assert.deepEqual(tree[0].children.map((n) => n.name), ['lib', 'a.ts', 'b.ts']);
+  assert.deepEqual(flatten(tree), ['/src/app/lib/c.ts', '/src/app/a.ts', '/src/app/b.ts', '/README.md']);
+});
+
+test('folders containing a file, innermost first, through merged folders', () => {
+  const tree = buildTree(['/src/app/b.ts', '/src/app/lib/c.ts', '/srcx/d.ts'], (p) => p);
+  assert.deepEqual(foldersContaining(tree, '/src/app/lib/c.ts').map((n) => n.path), ['/src/app/lib', '/src/app']);
+  assert.deepEqual(foldersContaining(tree, '/srcx/d.ts').map((n) => n.path), ['/srcx']);
+  assert.deepEqual(folderPaths(tree[0]), ['/src/app', '/src/app/lib']);
+});
+
+test('right-side comment uses the same shape as the Azure DevOps UI', () => {
+  const b = threadBody({ id: 'x', repo: 'r', pr: 1, text: 'hi', path: '/a.cs', side: 'right', start: 3, end: 3, endOffset: 12, trackingId: 7, iteration: 4 });
+  assert.deepEqual(b.threadContext, { filePath: '/a.cs', rightFileStart: { line: 3, offset: 1 }, rightFileEnd: { line: 3, offset: 12 } });
+  assert.deepEqual(b.pullRequestThreadContext, { changeTrackingId: 7, iterationContext: { firstComparingIteration: 4, secondComparingIteration: 4 } });
+});
+
+test('left-side comment anchors to the old file; general comment has no file context', () => {
+  const left = threadBody({ id: 'x', repo: 'r', pr: 1, text: 'hi', path: '/a.cs', side: 'left', start: 2, end: 2, iteration: 1 });
+  assert.ok((left.threadContext as object & { leftFileStart?: unknown }).leftFileStart);
+  assert.equal(threadBody({ id: 'x', repo: 'r', pr: 1, text: 'ok', iteration: 1 }).threadContext, undefined);
+});
+
+test('browser drafts merge into the saved file by id, viewed maps by path', async () => {
+  const { mergeLocal } = await import('./state.ts');
+  assert.deepEqual(mergeLocal('drafts', undefined, [{ id: 'a' }]), [{ id: 'a' }]);
+  assert.deepEqual(mergeLocal('drafts', [{ id: 'a', text: 'file' }], [{ id: 'a', text: 'old' }, { id: 'b' }]), [{ id: 'a', text: 'file' }, { id: 'b' }]);
+  assert.deepEqual(mergeLocal('viewed:r:1', { '/x': '2' }, { '/x': '1', '/y': '1' }), { '/x': '2', '/y': '1' });
+});
+
+test('state file: atomic set, delete with null, survives a new store', async () => {
+  const { mkdtemp, readFile } = await import('node:fs/promises');
+  const { join } = await import('node:path');
+  const { tmpdir } = await import('node:os');
+  const { createStateStore } = await import('../server/proxy.mjs');
+  const file = join(await mkdtemp(join(tmpdir(), 'state-')), '.state.json');
+  const store = createStateStore(file);
+  assert.deepEqual(await store.read(), {});
+  await Promise.all([store.set('drafts', [{ id: 'a' }]), store.set('viewed:r:1', { '/x': '1' })]); // queued, neither write lost
+  await store.set('viewed:r:1', null);
+  assert.deepEqual(await createStateStore(file).read(), { drafts: [{ id: 'a' }] });
+  assert.deepEqual(JSON.parse(await readFile(file, 'utf8')), { drafts: [{ id: 'a' }] });
+});
+
+test('publish order is threads, replies, statuses', () => {
+  const ds = publishOrder([
+    { id: '1', repo: 'r', pr: 1, kind: 'status', threadId: 1, status: 'fixed' },
+    { id: '2', repo: 'r', pr: 1, kind: 'reply', threadId: 1, parentCommentId: 1, text: 'a' },
+    { id: '3', repo: 'r', pr: 1, text: 'b', iteration: 1 },
+  ]);
+  assert.deepEqual(ds.map((d) => d.id), ['3', '2', '1']);
+});
+
+test('FileDiffs params name only the side that exists', () => {
+  const c = (changeType: string) => ({ changeTrackingId: 1, changeType, item: { path: '/x' } });
+  assert.deepEqual(fileDiffParam(c('add')), { path: '/x' });
+  assert.deepEqual(fileDiffParam(c('delete')), { originalPath: '/x' });
+  assert.deepEqual(fileDiffParam(c('edit')), { path: '/x', originalPath: '/x' });
+});
+
+test('proxy only allows reads and the review writes', () => {
+  assert.ok(isAllowed('GET', '/_apis/anything'));
+  assert.ok(isAllowed('POST', '/_apis/git/repositories/abc/pullRequests/12/threads'));
+  assert.ok(isAllowed('PATCH', '/_apis/git/repositories/abc/pullRequests/12/threads/5'));
+  assert.ok(isAllowed('PUT', '/_apis/git/repositories/abc/pullRequests/12/reviewers/me-id'));
+  assert.ok(!isAllowed('POST', '/_apis/git/repositories/abc/pushes'));
+  assert.ok(!isAllowed('DELETE', '/_apis/git/repositories/abc'));
+  assert.ok(!isAllowed('PATCH', '/_apis/git/repositories/abc/pullRequests/12'));
+});
+
+const { parseNotebook, diffCells, rawLineIndex } = await import('./notebook.ts');
+// Same layout Jupyter writes: indent 1, one JSON line per source line.
+const nbText = (cells: object[]) => JSON.stringify({ cells, metadata: { language_info: { name: 'python' } }, nbformat: 4, nbformat_minor: 5 }, null, 1);
+const code = (id: string, src: string[], outputs: object[] = []) => ({ cell_type: 'code', id, execution_count: 1, metadata: {}, outputs, source: src });
+const md = (id: string, src: string[]) => ({ cell_type: 'markdown', id, metadata: {}, source: src });
+
+test('notebook source lines map to their raw .ipynb lines', () => {
+  const raw = nbText([md('a', ['# Title\n', 'text']), code('b', ['x = 1\n', 'print(x)'], [{ output_type: 'stream', name: 'stdout', text: ['1\n'] }])]);
+  const nb = parseNotebook(raw)!;
+  const lines = raw.split('\n');
+  assert.equal(nb.lang, 'python');
+  assert.equal(nb.cells[1].source, 'x = 1\nprint(x)');
+  nb.cells.forEach((c) => c.source.split('\n').forEach((l, k) => assert.ok(lines[c.rawLines[k] - 1].includes(JSON.stringify(l).slice(1, -1)), `cell line ${l}`)));
+  // The stream output's "text" must not be mistaken for the code cell's source.
+  assert.ok(!lines[nb.cells[1].rawLines[0] - 1].includes('1\\n"') || lines[nb.cells[1].rawLines[0] - 1].includes('x = 1'));
+  assert.equal(parseNotebook('{not json'), null);
+  assert.deepEqual(parseNotebook('')!.cells, []);
+});
+
+test('cells pair by id: modified, added, removed, unchanged', () => {
+  const a = parseNotebook(nbText([md('a', ['intro']), code('b', ['x = 1']), code('c', ['gone'])]))!;
+  const b = parseNotebook(nbText([md('a', ['intro']), code('b', ['x = 2']), code('d', ['new'])]))!;
+  const pairs = diffCells(a.cells, b.cells);
+  assert.deepEqual(pairs.map((p) => p.status), ['unchanged', 'modified', 'removed', 'added']);
+  const index = rawLineIndex(pairs);
+  const xLine = b.cells[1].rawLines[0];
+  assert.deepEqual(index.new.get(xLine), { cell: 1, line: 1 });
+});
+
+test('cells without ids pair by content, edits between matches become modified', () => {
+  const strip = (cells: { id?: string }[]) => cells.map(({ id: _, ...c }) => c);
+  const a = parseNotebook(nbText(strip([md('', ['A']), code('', ['one']), md('', ['B'])])))!;
+  const b = parseNotebook(nbText(strip([md('', ['A']), code('', ['one!']), md('', ['B']), code('', ['extra'])])))!;
+  assert.deepEqual(diffCells(a.cells, b.cells).map((p) => p.status), ['unchanged', 'modified', 'unchanged', 'added']);
+});
