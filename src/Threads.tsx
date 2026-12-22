@@ -56,6 +56,8 @@ export const NewThreadDraft = ({ draft, me }: { draft: ThreadDraft; me: string }
   <div className="thread thread-draft"><DraftComment draft={draft} author={me} /></div>
 );
 
+const lineOf = (c: NonNullable<Thread['threadContext']>) => (c.rightFileStart ?? c.leftFileStart)?.line;
+
 export function ThreadCard({ thread, drafts, me, repo, pr, showPath }: {
   thread: Thread; drafts: Draft[]; me: string; repo: string; pr: number; showPath?: boolean;
 }) {
@@ -75,7 +77,7 @@ export function ThreadCard({ thread, drafts, me, repo, pr, showPath }: {
       <div className="thread-head">
         <button className="thread-toggle" onClick={() => setCollapsed(!collapsed)} aria-expanded={!collapsed}>
           <Icon name={collapsed ? 'chevronRight' : 'chevronDown'} size={14} />
-          {showPath && thread.threadContext ? <code>{thread.threadContext.filePath.split('/').pop()}:{(thread.threadContext.rightFileStart ?? thread.threadContext.leftFileStart)?.line}</code>
+          {showPath && thread.threadContext ? <code>{thread.threadContext.filePath.split('/').pop()}{lineOf(thread.threadContext) ? `:${lineOf(thread.threadContext)}` : ''}</code>
             : collapsed ? <span className="thread-summary">{comments[0]?.author.displayName}: {comments[0]?.content?.slice(0, 80)}</span> : null}
         </button>
         {pendingStatus && <span className="pill pill-warning">Draft: was {THREAD_STATUSES[status] ?? status}</span>}

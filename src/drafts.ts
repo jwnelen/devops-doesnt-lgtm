@@ -41,16 +41,16 @@ export function usePrDrafts(repo: string, pr: number): Draft[] {
 
 export const isThreadDraft = (d: Draft): d is ThreadDraft => !d.kind || d.kind === 'thread';
 
-/** Azure DevOps "create thread" payload. No path means a general PR comment. */
+/** Azure DevOps "create thread" payload. No path means a general PR comment; a path without lines, a comment on the whole file. */
 export function threadBody(d: ThreadDraft) {
   const body: Record<string, unknown> = { comments: [{ parentCommentId: 0, content: d.text, commentType: 1 }], status: 1 };
   if (!d.path) return body;
   const side = d.side === 'left' ? 'left' : 'right';
-  body.threadContext = {
+  body.threadContext = d.start ? {
     filePath: d.path,
     [`${side}FileStart`]: { line: d.start, offset: 1 },
     [`${side}FileEnd`]: { line: d.end, offset: d.endOffset ?? 1 },
-  };
+  } : { filePath: d.path };
   // Same shape the Azure DevOps UI sends; lets it keep the comment on the right line after new pushes.
   body.pullRequestThreadContext = {
     changeTrackingId: d.trackingId,

@@ -6,7 +6,7 @@ import { anchorOf, CodeDiff, emptyItems, itemsAt, type LineItems, type Side } fr
 import { drafts as store, isThreadDraft, type Draft } from './drafts.ts';
 import { NotebookDiff } from './Notebook.tsx';
 import { parseNotebook } from './notebook.ts';
-import { NewThreadDraft, ThreadCard } from './Threads.tsx';
+import { Composer, NewThreadDraft, ThreadCard } from './Threads.tsx';
 import { ErrorBox, Spinner } from './ui.tsx';
 const blobs = new Map<string, Promise<string>>(); // objectIds are content hashes, so caching forever is safe
 
@@ -21,6 +21,7 @@ export function DiffPane({ change, repo, pr, iteration, threads, drafts, me, the
 }) {
   const [content, setContent] = useState<{ old: string; new: string; error?: string }>();
   const [view, setView] = useState<'rendered' | 'raw'>('rendered');
+  const [commenting, setCommenting] = useState(false);
   const path = change.item.path;
 
   useEffect(() => {
@@ -34,13 +35,16 @@ export function DiffPane({ change, repo, pr, iteration, threads, drafts, me, the
   }, [repo, change]);
 
   const fileDrafts = useMemo(() => drafts.filter(isThreadDraft).filter((d) => d.path === path), [drafts, path]);
-  const items = useMemo(() => {
+  // Comments without a line (file-level, as Azure DevOps makes them) are shown above the diff instead.
+  const { items, fileLevel } = useMemo(() => {
     const it = emptyItems();
+    const fileLevel: LineItems = { threads: [], drafts: [] };
     for (const x of [...threads, ...fileDrafts]) {
       const a = anchorOf(x);
-      if (a) { const slot = itemsAt(it, a.side, a.line); if ('comments' in x) slot.threads.push(x); else slot.drafts.push(x); }
+      const slot = a ? itemsAt(it, a.side, a.line) : fileLevel;
+      if ('comments' in x) slot.threads.push(x); else slot.drafts.push(x);
     }
-    return it;
+    return { items: it, fileLevel };
   }, [threads, fileDrafts]);
   const notebook = useMemo(() => {
     if (!path.endsWith('.ipynb') || !content || content.error) return undefined;
@@ -48,22 +52,32 @@ export function DiffPane({ change, repo, pr, iteration, threads, drafts, me, the
     return o && n ? { old: o, new: n } : undefined;
   }, [path, content]);
 
-  if (isData(path)) return <div className="empty">Data file, not shown.</div>;
-  if (!content) return <Spinner label="Loading file…" />;
-  if (content.error) return <ErrorBox error={content.error} />;
-  if (isBinary(content.old) || isBinary(content.new)) return <div className="empty">Binary file, not shown.</div>;
-
-  /** Drafts always anchor to lines of the real file, which is what Azure DevOps stores. */
-  const addDraft = (side: Side, line: number, text: string) => {
-    const lines = (side === 'left' ? content.old : content.new).split('\n');
-    store.add({ repo, pr, iteration, text, path, trackingId: change.changeTrackingId, side, start: line, end: line, endOffset: (lines[line - 1]?.length ?? 0) + 1 });
-  };
   const renderItems = (data: LineItems) => (
     <div className="inline-comments">
       {data.threads.map((t) => <ThreadCard key={t.id} thread={t} drafts={drafts} me={me} repo={repo} pr={pr} />)}
       {data.drafts.map((d) => <NewThreadDraft key={d.id} draft={d} me={me} />)}
     </div>
   );
+  const fileComments = (
+    <div className="file-comments">
+      {(fileLevel.threads.length > 0 || fileLevel.drafts.length > 0) && renderItems(fileLevel)}
+      {commenting
+        ? <Composer placeholder="Comment on this file" onCancel={() => setCommenting(false)}
+            onSave={(text) => { store.add({ repo, pr, iteration, text, path, trackingId: change.changeTrackingId }); setCommenting(false); }} />
+        : <button className="reply-input" onClick={() => setCommenting(true)}>Comment on this file…</button>}
+    </div>
+  );
+
+  if (isData(path)) return <>{fileComments}<div className="empty">Data file, not shown.</div></>;
+  if (!content) return <Spinner label="Loading file…" />;
+  if (content.error) return <ErrorBox error={content.error} />;
+  if (isBinary(content.old) || isBinary(content.new)) return <>{fileComments}<div className="empty">Binary file, not shown.</div></>;
+
+  /** Drafts always anchor to lines of the real file, which is what Azure DevOps stores. */
+  const addDraft = (side: Side, line: number, text: string) => {
+    const lines = (side === 'left' ? content.old : content.new).split('\n');
+    store.add({ repo, pr, iteration, text, path, trackingId: change.changeTrackingId, side, start: line, end: line, endOffset: (lines[line - 1]?.length ?? 0) + 1 });
+  };
 
   return (
     <>
@@ -75,8 +89,9 @@ export function DiffPane({ change, repo, pr, iteration, threads, drafts, me, the
           </div>
         </div>
       )}
+      {fileComments}
       {notebook && view === 'rendered'
-        ? <NotebookDiff old={notebook.old} new={notebook.new} threads={threads} drafts={fileDrafts} addDraft={addDraft} renderItems={renderItems} theme={theme} split={split} wrap={wrap} />
+        ? <NotebookDiff old={notebook.old} new={notebook.new} threads={threads.filter(anchorOf)} drafts={fileDrafts.filter(anchorOf)} addDraft={addDraft} renderItems={renderItems} theme={theme} split={split} wrap={wrap} />
         : <CodeDiff oldText={content.old} newText={content.new} name={path.split('/').pop()!} lang={langOf(path)} items={items} onAdd={addDraft}
             renderItems={renderItems} theme={theme} split={split} wrap={wrap} />}
     </>

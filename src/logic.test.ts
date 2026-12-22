@@ -34,6 +34,12 @@ test('left-side comment anchors to the old file; general comment has no file con
   assert.equal(threadBody({ id: 'x', repo: 'r', pr: 1, text: 'ok', iteration: 1 }).threadContext, undefined);
 });
 
+test('file comment has a file path but no lines', () => {
+  const b = threadBody({ id: 'x', repo: 'r', pr: 1, text: 'hi', path: '/a.cs', trackingId: 7, iteration: 4 });
+  assert.deepEqual(b.threadContext, { filePath: '/a.cs' });
+  assert.equal((b.pullRequestThreadContext as { changeTrackingId: number }).changeTrackingId, 7);
+});
+
 test('browser drafts merge into the saved file by id, viewed maps by path', async () => {
   const { mergeLocal } = await import('./state.ts');
   assert.deepEqual(mergeLocal('drafts', undefined, [{ id: 'a' }]), [{ id: 'a' }]);

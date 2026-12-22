@@ -354,6 +354,8 @@ body.resizing { cursor: col-resize; user-select: none; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: var(--s-xs); margin-top: var(--s-md); }
 
 /* Notebooks */
+.file-comments { display: grid; gap: var(--s-xs); padding: var(--s-xs) var(--s-md); border-bottom: 1px solid var(--border); }
+.file-comments .inline-comments { padding: 0; background: none; }
 .view-switch { position: sticky; top: 0; z-index: 2; display: flex; justify-content: flex-end; padding: var(--s-xs) var(--s-md); background: var(--surface); border-bottom: 1px solid var(--border); }
 .notebook { display: grid; gap: var(--s-sm); padding: var(--s-md); background: var(--surface-soft); }
 .nb-summary { font-size: var(--fs-sm); }
