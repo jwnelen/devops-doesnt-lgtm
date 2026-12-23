@@ -26,7 +26,8 @@ https://dev.azure.com/{organization}/{project}/_git/{repository}
 
 ## Features
 
-- **PR list** per repository, colored by what each PR needs (your review, approved, waiting, draft): filter on *All / Review requested / Created by me* or text, reviewers with their votes, your own vote, and your pending draft count.
+- **PR list** per repository, or for *All repositories* (in the picker, or click the selected favorite again to deselect it; it opens on *Created by me* and shows each PR's repository), colored by what each PR needs (your review, approved, waiting, draft): filter on *All / Review requested / Created by me* or text, reviewers with their votes, your own vote, and your pending draft count.
+- **Inbox** (*Inbox* in the top bar): votes, comments and replies others left on your open PRs in every repo, newest first. Unread items are bold; **Read** keeps an item, **Done** (or *Mark all as done*) hides it. It fetches on page load; reload to see new activity. Marks are saved in `.state.json` like drafts.
 - **File tree** (drag its right edge to resize, double-click to reset; the width is remembered) with folders (single-child folders merged), change type (A/M/D/R), +/− lines per file and in total, comment counts, a filter, and **Viewed** checkboxes with a progress bar. Each folder has a ⋯ menu (mark all viewed or not viewed, expand or collapse all, copy path) and shows a ✓ once all its files are viewed; a folder collapses as soon as it is fully viewed. *Viewed* resets when a later push changes the file.
 - **Favorites**: the repos you starred in Azure DevOps are listed first and as one-click chips.
 - **File icons** from the VS Code Material Icon Theme (`material-icon-theme`): the theme's own manifest decides the icon, we only look names up in it.

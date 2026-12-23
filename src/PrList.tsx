@@ -1,20 +1,26 @@
 import { useState, type CSSProperties } from 'react';
-import { branch, countComments, listPullRequests, type PullRequest } from './ado.ts';
+import { branch, countComments, listProjectPullRequests, listPullRequests, type PullRequest } from './ado.ts';
 import { navigate, useApp } from './App.tsx';
 import { usePrDrafts } from './drafts.ts';
 import { Avatar, ErrorBox, hueOf, Icon, Spinner, timeAgo, useAsync, VOTE_STYLE } from './ui.tsx';
 
 type Filter = 'all' | 'review' | 'mine';
+const ALL = '*'; // repo picker value for every repository in the project
 const FILTERS: [Filter, string][] = [['all', 'Open'], ['review', 'Review requested'], ['mine', 'Created by me']];
 
 export function PrList() {
   const { repos, favorites, me } = useApp();
   const [repoId, setRepoId] = useState(() => localStorage.getItem('repo') ?? '');
-  const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
-  const prs = useAsync(async () => (repoId ? listPullRequests(repoId) : []), [repoId]);
+  const [filter, setFilter] = useState<Filter>(() => (repoId === ALL ? 'mine' : 'all'));
+  const prs = useAsync(async () => (repoId === ALL ? listProjectPullRequests() : repoId ? listPullRequests(repoId) : []), [repoId]);
 
-  const pick = (id: string) => { setRepoId(id); localStorage.setItem('repo', id); };
+  const pick = (id: string) => {
+    setRepoId(id);
+    localStorage.setItem('repo', id);
+    // shortcut: every listed row fetches its comment count, and the project has ~500 open PRs; start on yours. Fetch counts only for rows in view if Open gets slow.
+    if (id === ALL) setFilter('mine');
+  };
   const matches = (f: Filter, p: PullRequest) => f === 'all' || (f === 'mine' ? p.createdBy.id === me?.id : p.reviewers.some((r) => r.id === me?.id));
   const searched = (prs.data ?? []).filter((p) =>
     `!${p.pullRequestId} ${p.title} ${p.createdBy.displayName} ${p.labels?.map((l) => l.name).join(' ')}`.toLowerCase().includes(query.toLowerCase()));
@@ -28,14 +34,15 @@ export function PrList() {
           <span className="field-label">Repository</span>
           <select value={repoId} onChange={(e) => pick(e.target.value)}>
             <option value="">Choose a repository</option>
+            <option value={ALL}>All repositories</option>
             {favorites.length > 0 && <optgroup label="Favorites">{favorites.map((r) => <option key={r.id} value={r.id}>★ {r.name}</option>)}</optgroup>}
-            <optgroup label="All repositories">{repos.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</optgroup>
+            <optgroup label="Repositories">{repos.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</optgroup>
           </select>
         </label>
       </div>
       {favorites.length > 0 && (
         <div className="favorites" role="group" aria-label="Favorite repositories">
-          {favorites.map((r) => <button key={r.id} className="chip" aria-pressed={r.id === repoId} onClick={() => pick(r.id)}>★ {r.name}</button>)}
+          {favorites.map((r) => <button key={r.id} className="chip" aria-pressed={r.id === repoId} onClick={() => pick(r.id === repoId ? ALL : r.id)}>★ {r.name}</button>)}
         </div>
       )}
 
@@ -56,7 +63,7 @@ export function PrList() {
             {prs.error ? <ErrorBox error={prs.error} />
               : prs.loading ? <Spinner />
               : !visible.length ? <div className="pr-box-empty">No pull requests match.</div>
-              : <ul className="pr-list">{visible.map((p) => <PrRow key={p.pullRequestId} pr={p} repoId={repoId} />)}</ul>}
+              : <ul className="pr-list">{visible.map((p) => <PrRow key={p.pullRequestId} pr={p} repoId={p.repository.id} repoName={repoId === ALL ? p.repository.name : undefined} />)}</ul>}
           </section>
         </>
       )}
@@ -85,7 +92,7 @@ const Label = ({ name }: { name: string }) => (
   <span className="label" style={{ '--label': `var(--hue-${hueOf(name)})` } as CSSProperties}>{name}</span>
 );
 
-function PrRow({ pr, repoId }: { pr: PullRequest; repoId: string }) {
+export function PrRow({ pr, repoId, repoName }: { pr: PullRequest; repoId: string; repoName?: string }) {
   const { me } = useApp();
   const drafts = usePrDrafts(repoId, pr.pullRequestId);
   // shortcut: one threads call per row (220 for Backend), fine locally; fetch only rows in view if ADO starts throttling.
@@ -106,6 +113,7 @@ function PrRow({ pr, repoId }: { pr: PullRequest; repoId: string }) {
             {drafts.length > 0 && <span className="pill pill-warning">✎ {drafts.length} draft{drafts.length > 1 ? 's' : ''}</span>}
           </span>
           <span className="pr-row-meta">
+            {repoName && <span className="pr-author">{repoName}</span>}
             <span className="pr-id">!{pr.pullRequestId}</span>
             <span>· <strong className="pr-author">{pr.createdBy.displayName}</strong> opened {timeAgo(pr.creationDate)}</span>
             <span className={`review-state tone-text-${state.tone}`}>· {state.mark && <b>{state.mark}</b>} {state.label}</span>

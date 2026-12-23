@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react';
 import { getMe, listFavoriteRepoIds, listRepos, type Repo } from './ado.ts';
+import { Inbox } from './Inbox.tsx';
 import { PrList } from './PrList.tsx';
 import { PrView } from './PrView.tsx';
 import { saved } from './state.ts';
@@ -10,7 +11,7 @@ type AppCtx = { me?: { id: string; name: string }; repos: Repo[]; favorites: Rep
 const Ctx = createContext<AppCtx>({ repos: [], favorites: [], theme: 'light' });
 export const useApp = () => useContext(Ctx);
 
-/** Routes: #/ (PR list) and #/pr/<repoId>/<prId>[/files]. Hash routing keeps the preview server config-free. */
+/** Routes: #/ (PR list), #/inbox and #/pr/<repoId>/<prId>[/files]. Hash routing keeps the preview server config-free. */
 export const navigate = (hash: string) => { location.hash = hash; };
 function useHash() {
   const [hash, setHash] = useState(location.hash);
@@ -41,6 +42,7 @@ export function App() {
       <div className="app">
         <header className="topbar">
           <a className="brand" href="#/"><span className="brand-mark">R</span>Reviewer</a>
+          <a className="topbar-link" href="#/inbox" aria-current={route === 'inbox' ? 'page' : undefined}>Inbox</a>
           <span className="topbar-spacer" />
           {me.data && <span className="topbar-user">{me.data.providerDisplayName}</span>}
           <button className="icon-button" onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')} aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} theme`}>
@@ -51,6 +53,7 @@ export function App() {
         {repos.error ? <main className="page"><ErrorBox error={repos.error} /></main>
           : repos.loading && !repos.data ? <main className="page"><Spinner /></main>
           : route === 'pr' && repoId && prId ? <PrView key={`${repoId}/${prId}`} repoId={repoId} prId={Number(prId)} tab={tab === 'files' ? 'files' : 'overview'} />
+          : route === 'inbox' ? <Inbox />
           : <PrList />}
       </div>
     </Ctx.Provider>

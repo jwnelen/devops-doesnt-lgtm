@@ -48,6 +48,7 @@ export type Thread = {
   publishedDate: string;
   comments: Comment[];
   isDeleted?: boolean;
+  properties?: Record<string, { $value: string }>;
   threadContext?: {
     filePath: string;
     leftFileStart?: Position;
@@ -87,6 +88,10 @@ export const listRepos = async () =>
 export const listPullRequests = async (repo: string) =>
   (await json<{ value: PullRequest[] }>(`${repoPath(repo)}/pullrequests?searchCriteria.status=active&$top=300&${API}`)).value;
 
+/** Active PRs in every repo of the project, optionally only those one person created. */
+export const listProjectPullRequests = async (creatorId?: string) =>
+  (await json<{ value: PullRequest[] }>(`/_apis/git/pullrequests?searchCriteria.status=active${creatorId ? `&searchCriteria.creatorId=${creatorId}` : ''}&$top=1000&${API}`)).value;
+
 export const getPullRequest = (repo: string, pr: number) => json<PullRequest>(`${prPath(repo, pr)}?${API}`);
 
 export const listIterations = async (repo: string, pr: number) =>
@@ -119,10 +124,13 @@ export const listThreads = async (repo: string, pr: number, iteration: number) =
   (await json<{ value: Thread[] }>(`${prPath(repo, pr)}/threads?$iteration=${iteration}&$baseIteration=0&${API}`)).value
     .filter((t) => !t.isDeleted);
 
+/** All threads of a PR, system ones (votes, pushes) included, without position tracking. */
+export const listPrThreads = async (repo: string, pr: number) =>
+  (await json<{ value: Thread[] }>(`${prPath(repo, pr)}/threads?${API}`)).value.filter((t) => !t.isDeleted);
+
 /** Number of human comments on a PR, for the list. */
 export const countComments = async (repo: string, pr: number) =>
-  (await json<{ value: Thread[] }>(`${prPath(repo, pr)}/threads?${API}`)).value
-    .filter((t) => !t.isDeleted).reduce((n, t) => n + t.comments.filter(isTextComment).length, 0);
+  (await listPrThreads(repo, pr)).reduce((n, t) => n + t.comments.filter(isTextComment).length, 0);
 
 export async function getBlob(repo: string, objectId?: string): Promise<string> {
   if (!objectId) return ''; // added or deleted file

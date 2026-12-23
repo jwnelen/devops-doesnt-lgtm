@@ -86,6 +86,8 @@ button:disabled { cursor: default; opacity: 0.45; }
 .brand-mark { display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--r-xs); background: var(--brand); color: var(--text-inverse); }
 .topbar-spacer { flex: 1; }
 .topbar-user { color: var(--text-muted); font-size: var(--fs-sm); }
+.topbar-link { color: var(--text-muted); font-weight: var(--strong); font-size: var(--fs-sm); margin-left: var(--s-md); }
+.topbar-link:hover, .topbar-link[aria-current='page'] { color: var(--text); }
 .page { flex: 1; min-height: 0; width: min(1100px, 100%); margin: 0 auto; padding: var(--s-xl) var(--s-lg); overflow: auto; }
 .page-head { display: flex; align-items: end; justify-content: space-between; gap: var(--s-md); margin-bottom: var(--s-lg); }
 
@@ -193,6 +195,19 @@ select:focus, .search:focus-within, textarea:focus { border-color: var(--brand);
 .vote-success { box-shadow: 0 0 0 2px var(--border-success); }
 .vote-warning { box-shadow: 0 0 0 2px var(--border-warning); }
 .vote-danger { box-shadow: 0 0 0 2px var(--border-danger); }
+
+/* Inbox: unread rows are bold with a dot, like GitHub notifications. */
+.inbox-row { display: flex; align-items: center; }
+.inbox-row .pr-row { flex: 1; min-width: 0; }
+.inbox-row:hover { background: var(--surface-soft); }
+.inbox-row .pr-author { font-weight: normal; }
+.inbox-row.is-unread .pr-author { font-weight: var(--strong); }
+.inbox-dot { flex: none; width: 8px; height: 8px; margin-top: 10px; border-radius: var(--r-full); }
+.is-unread .inbox-dot { background: var(--brand); }
+.inbox-pr-title { flex: 0 1 auto !important; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.inbox-text { color: var(--text-muted); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inbox-actions { display: flex; gap: var(--s-2xs); flex: none; padding-right: var(--s-md); }
+.inbox-actions .button { padding: 3px var(--s-xs); font-size: var(--fs-sm); }
 
 /* PR view */
 .pr-view { display: flex; flex-direction: column; flex: 1; min-height: 0; }

@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { buildTree, flatten, folderPaths, foldersContaining } from './tree.ts';
-import { fileDiffParam } from './ado.ts';
+import { fileDiffParam, type Thread } from './ado.ts';
 import { isAllowed } from '../server/proxy.mjs';
 
 // drafts.ts touches localStorage on import.
 globalThis.localStorage = { getItem: () => null, setItem: () => {} } as unknown as Storage;
 const { threadBody, publishOrder } = await import('./drafts.ts');
+const { inboxEvents } = await import('./inbox.ts');
 
 test('tree merges single-child folders and lists folders first', () => {
   const tree = buildTree(['/src/app/b.ts', '/src/app/a.ts', '/src/app/lib/c.ts', '/README.md'], (p) => p);
@@ -121,4 +122,23 @@ test('cells without ids pair by content, edits between matches become modified',
   const a = parseNotebook(nbText(strip([md('', ['A']), code('', ['one']), md('', ['B'])])))!;
   const b = parseNotebook(nbText(strip([md('', ['A']), code('', ['one!']), md('', ['B']), code('', ['extra'])])))!;
   assert.deepEqual(diffCells(a.cells, b.cells).map((p) => p.status), ['unchanged', 'modified', 'unchanged', 'added']);
+});
+
+test('inbox lists votes, comments and replies by others, read from the threads', () => {
+  const pr = { pullRequestId: 5, repository: { id: 'r', name: 'Repo' } } as Parameters<typeof inboxEvents>[0];
+  const me = { id: 'me', displayName: 'Me' }, ann = { id: 'ann', displayName: 'Ann' };
+  const c = (id: number, author: typeof me, parentCommentId = 0, commentType: string = 'text') =>
+    ({ id, parentCommentId, author, content: `c${id}`, publishedDate: `2026-01-0${id}`, commentType });
+  const threads: Thread[] = [
+    { id: 1, publishedDate: '', comments: [c(1, ann), c(2, me, 1), c(3, ann, 1)], threadContext: { filePath: '/a.cs' } },
+    { id: 2, publishedDate: '', comments: [c(4, ann, 0, 'system')], properties: { CodeReviewThreadType: { $value: 'VoteUpdate' }, CodeReviewVoteResult: { $value: '-5' } } },
+    { id: 3, publishedDate: '', comments: [c(5, me, 0, 'system')], properties: { CodeReviewThreadType: { $value: 'VoteUpdate' }, CodeReviewVoteResult: { $value: '10' } } },
+    { id: 4, publishedDate: '', comments: [c(6, ann, 0, 'system')], properties: { CodeReviewThreadType: { $value: 'RefUpdate' } } },
+    { id: 5, publishedDate: '', comments: [c(7, me)] },
+  ];
+  assert.deepEqual(inboxEvents(pr, threads, 'me').map((e) => [e.id, e.kind, e.who, e.vote ?? e.path]), [
+    ['r/5/1/1', 'comment', 'Ann', '/a.cs'],
+    ['r/5/1/3', 'reply', 'Ann', '/a.cs'],
+    ['r/5/2', 'vote', 'Ann', -5],
+  ]);
 });
