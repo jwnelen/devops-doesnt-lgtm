@@ -35,7 +35,7 @@ function useHighlighter() {
 
 /** One highlighted diff with inline comments; used for whole files and for single notebook cells. */
 export function CodeDiff({ oldText, newText, name, lang, items, onAdd, renderItems, theme, split, wrap, expandAll }: {
-  oldText: string; newText: string; name: string; lang: string; items: SideItems; onAdd: (side: Side, line: number, text: string) => void;
+  oldText: string; newText: string; name: string; lang: string; items: SideItems; onAdd?: (side: Side, line: number, text: string) => void;
   renderItems: (data: LineItems) => ReactNode; theme: Theme; split: boolean; wrap: boolean; expandAll?: boolean;
 }) {
   const hl = useHighlighter();
@@ -64,13 +64,13 @@ export function CodeDiff({ oldText, newText, name, lang, items, onAdd, renderIte
       diffViewHighlight={!!hl}
       registerHighlighter={hl}
       diffViewFontSize={13}
-      diffViewAddWidget
+      diffViewAddWidget={!!onAdd}
       extendData={extendData}
       // Called for both halves of a split row; only the side the comment belongs to has data.
       renderExtendLine={({ data }) => data && renderItems(data)}
       renderWidgetLine={({ side, lineNumber, onClose }) => (
         <div className="inline-comments">
-          <Composer onCancel={onClose} onSave={(text) => { onAdd(side === SplitSide.old ? 'left' : 'right', lineNumber, text); onClose(); }} />
+          <Composer onCancel={onClose} onSave={(text) => { onAdd?.(side === SplitSide.old ? 'left' : 'right', lineNumber, text); onClose(); }} />
         </div>
       )}
     />

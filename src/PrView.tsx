@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import {
-  branch, createThread, getLineStats, getPullRequest, isTextComment, listChanges, listIterations, listThreads, replyToThread,
-  setThreadStatus, vote, VOTES, type Change, type PullRequest, type Thread,
+  branch, createThread, getCommitChanges, getLineStats, getPullRequest, isTextComment, listChanges, listIterations, listPrCommits, listThreads, replyToThread,
+  setThreadStatus, vote, VOTES, type Change, type PrCommit, type PullRequest, type Thread,
 } from './ado.ts';
-import { useApp } from './App.tsx';
+import { navigate, useApp } from './App.tsx';
 import { DiffPane } from './DiffPane.tsx';
 import { drafts as store, isThreadDraft, publishOrder, threadBody, usePrDrafts, type Draft, type ReplyDraft, type ThreadDraft } from './drafts.ts';
 import { fileIconUrl } from './file-icons.ts';
@@ -23,11 +23,16 @@ export function PrView({ repoId, prId, tab }: { repoId: string; prId: number; ta
   const data = useAsync(async () => {
     const [pr, iterations] = await Promise.all([getPullRequest(repoId, prId), listIterations(repoId, prId)]);
     const it = iterations.at(-1)!;
-    const [changes, threads] = await Promise.all([listChanges(repoId, prId, it.id), listThreads(repoId, prId, it.id)]);
-    return { pr, it, changes, threads: threads.filter((t) => t.comments.some(isTextComment)) };
+    const [changes, threads, commits] = await Promise.all([listChanges(repoId, prId, it.id), listThreads(repoId, prId, it.id), listPrCommits(repoId, prId)]);
+    return { pr, it, changes, commits, threads: threads.filter((t) => t.comments.some(isTextComment)) };
   }, [repoId, prId]);
   const d = data.data;
   const stats = useAsync(async () => (d ? getLineStats(repoId, d.it.commonRefCommit.commitId, d.it.sourceRefCommit.commitId, d.changes) : undefined), [d]);
+  // Files can show one commit instead of the whole PR (#/pr/…/files?commit=<sha>).
+  const commit = tab === 'files' ? new URLSearchParams(location.hash.split('?')[1]).get('commit') ?? undefined : undefined;
+  const commitData = useAsync(async () => (commit ? { commit, ...(await getCommitChanges(repoId, commit)) } : undefined), [repoId, commit]);
+  const cd = commitData.data?.commit === commit ? commitData.data : undefined; // never a previous commit's files while the next loads
+  const commitStats = useAsync(async () => (cd ? getLineStats(repoId, cd.parent, cd.commit, cd.changes) : undefined), [cd]);
 
   if (data.error) return <main className="page"><ErrorBox error={data.error} /></main>;
   if (!d) return <main className="page"><Spinner label="Loading pull request…" /></main>;
@@ -66,7 +71,10 @@ export function PrView({ repoId, prId, tab }: { repoId: string; prId: number; ta
 
       {tab === 'overview'
         ? <Overview pr={pr} threads={d.threads} drafts={drafts} repoId={repoId} me={me?.name ?? 'You'} iteration={d.it.id} />
-        : <Files changes={d.changes} threads={d.threads} drafts={drafts} stats={stats.data} repoId={repoId} prId={prId} iteration={d.it.id} me={me?.name ?? 'You'} />}
+        : commit && commitData.error ? <main className="page"><ErrorBox error={commitData.error} /></main>
+        : commit && !cd ? <main className="page"><Spinner label="Loading commit…" /></main>
+        : <Files key={commit ?? 'all'} commits={d.commits} commit={commit} changes={cd?.changes ?? d.changes} threads={cd ? [] : d.threads} drafts={cd ? [] : drafts}
+            stats={cd ? commitStats.data : stats.data} repoId={repoId} prId={prId} iteration={d.it.id} me={me?.name ?? 'You'} />}
 
       {submitting && <SubmitDialog pr={pr} drafts={drafts} threads={d.threads} iteration={d.it.id} repoId={repoId} summary={summary} setSummary={setSummary}
         onClose={() => setSubmitting(false)} onDone={data.reload} />}
@@ -115,15 +123,15 @@ function Overview({ pr, threads, drafts, repoId, me, iteration }: { pr: PullRequ
   );
 }
 
-function Files({ changes, threads, drafts, stats, repoId, prId, iteration, me }: {
-  changes: Change[]; threads: Thread[]; drafts: Draft[]; stats?: Map<string, { added: number; deleted: number }>; repoId: string; prId: number; iteration: number; me: string;
+function Files({ commits, commit, changes, threads, drafts, stats, repoId, prId, iteration, me }: {
+  commits: PrCommit[]; commit?: string; changes: Change[]; threads: Thread[]; drafts: Draft[]; stats?: Map<string, { added: number; deleted: number }>; repoId: string; prId: number; iteration: number; me: string;
 }) {
   const { theme } = useApp();
   const [query, setQuery] = useState('');
   const [split, setSplit] = useState(() => localStorage.getItem('split') !== 'false');
   const [wrap, setWrap] = useState(() => localStorage.getItem('wrap') === 'true');
   const [sideWidth, setSideWidth] = useState(() => Number(localStorage.getItem('sidebarWidth')) || DEFAULT_SIDEBAR);
-  const viewedKey = `viewed:${repoId}:${prId}`;
+  const viewedKey = `viewed:${repoId}:${prId}${commit ? `:${commit}` : ''}`; // viewing one commit is not viewing the PR's change
   // Viewed remembers the file version, so a file changed by a new push shows up as unviewed again (like GitHub).
   const [viewedMap, setViewedMap] = useState<Record<string, string>>(() => saved.get(viewedKey) ?? {});
   const isViewed = (c: Change) => viewedMap[c.item.path] === (c.item.objectId ?? 'deleted');
@@ -149,9 +157,11 @@ function Files({ changes, threads, drafts, stats, repoId, prId, iteration, me }:
   const ordered = useMemo(() => flatten(buildTree(changes, (c) => c.item.path)), [changes]);
   // The open file lives in the URL (#/pr/…/files?file=/path), so reloads and bookmarks keep it.
   const [selected, setSelected] = useState(() => new URLSearchParams(location.hash.split('?')[1]).get('file') ?? ordered[0]?.item.path);
+  const url = (commit: string | undefined, file: string | undefined) =>
+    `#/pr/${repoId}/${prId}/files?${new URLSearchParams([...(commit ? [['commit', commit]] : []), ...(file ? [['file', file]] : [])])}`;
   const select = (c: Change) => {
     setSelected(c.item.path);
-    history.replaceState(null, '', `#/pr/${repoId}/${prId}/files?file=${encodeURIComponent(c.item.path)}`);
+    history.replaceState(null, '', url(commit, c.item.path));
   };
   const current = changes.find((c) => c.item.path === selected) ?? ordered[0];
   const idx = ordered.indexOf(current);
@@ -171,7 +181,15 @@ function Files({ changes, threads, drafts, stats, repoId, prId, iteration, me }:
   }, [byPath, drafts]);
   const viewedCount = changes.filter(isViewed).length;
 
-  if (!current) return <div className="empty">This pull request has no file changes.</div>;
+  const picker = (
+    <select aria-label="Changes to show" value={commit ?? ''} onChange={(e) => navigate(url(e.target.value || undefined, current?.item.path))}>
+      <option value="">All changes</option>
+      {commits.map((c) => (
+        <option key={c.commitId} value={c.commitId}>{c.comment.split('\n')[0]} · {c.author.name}, {timeAgo(c.author.date)} · {c.commitId.slice(0, 7)}</option>
+      ))}
+    </select>
+  );
+  if (!current) return <div className="empty">{commits.length > 0 && picker}{commit ? 'This commit' : 'This pull request'} has no file changes.</div>;
   const [, letter, tone] = changeBadge(current.changeType);
   const pref = (key: string, set: (v: boolean) => void) => (v: boolean) => { set(v); localStorage.setItem(key, String(v)); };
 
@@ -179,6 +197,8 @@ function Files({ changes, threads, drafts, stats, repoId, prId, iteration, me }:
     <div className="files" style={{ gridTemplateColumns: `${sideWidth}px 1fr` }}>
       <aside className="files-side">
         <div className="files-side-head">
+          {commits.length > 0 && picker}
+          {commit && <span className="commit-note muted">One commit, read-only. Comment under All changes.</span>}
           <label className="search">
             <Icon name="search" />
             <input placeholder="Filter files" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Filter files" />
@@ -213,7 +233,7 @@ function Files({ changes, threads, drafts, stats, repoId, prId, iteration, me }:
         </div>
         <div className="diff-scroll" ref={diffRef}>
           <DiffPane key={current.item.path} change={current} repo={repoId} pr={prId} iteration={iteration} threads={byPath.get(current.item.path) ?? []}
-            drafts={drafts} me={me} theme={theme} split={split} wrap={wrap} />
+            drafts={drafts} me={me} theme={theme} split={split} wrap={wrap} readOnly={!!commit} />
         </div>
       </section>
     </div>

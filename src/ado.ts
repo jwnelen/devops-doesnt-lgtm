@@ -29,6 +29,7 @@ export type Change = {
   changeTrackingId: number;
   changeType: string;
   originalPath?: string;
+  sourceServerItem?: string; // commit changes name a rename's old path here
   item: { path: string; objectId?: string; originalObjectId?: string; isFolder?: boolean };
 };
 export type Position = { line: number; offset: number };
@@ -55,6 +56,7 @@ export type Thread = {
     rightFileEnd?: Position;
   } | null;
 };
+export type PrCommit = { commitId: string; comment: string; author: { name: string; date: string } };
 export type LineStats = { added: number; deleted: number };
 
 async function ado(path: string, init?: RequestInit): Promise<Response> {
@@ -92,10 +94,25 @@ export const listIterations = async (repo: string, pr: number) =>
 
 export const listChanges = async (repo: string, pr: number, iteration: number) =>
   // shortcut: one page of up to 2000 changed files, add $skip paging if a PR ever exceeds that.
-  (await json<{ changeEntries: Change[] }>(`${prPath(repo, pr)}/iterations/${iteration}/changes?$compareTo=0&$top=2000&${API}`))
-    .changeEntries.filter((c) => !c.item.isFolder)
-    // Deleted files come back with item.path null and only originalPath set.
-    .map((c) => ({ ...c, item: { ...c.item, path: c.item.path ?? c.originalPath! } }));
+  files((await json<{ changeEntries: Change[] }>(`${prPath(repo, pr)}/iterations/${iteration}/changes?$compareTo=0&$top=2000&${API}`)).changeEntries);
+
+const files = (changes: Change[]) => changes.filter((c) => !c.item.isFolder)
+  // Deleted files come back with item.path null and only originalPath set.
+  .map((c) => ({ ...c, originalPath: c.originalPath ?? c.sourceServerItem, item: { ...c.item, path: c.item.path ?? c.originalPath! } }));
+
+/** The PR's commits, newest first. */
+export const listPrCommits = async (repo: string, pr: number) =>
+  (await json<{ value: PrCommit[] }>(`${prPath(repo, pr)}/commits?$top=500&${API}`)).value;
+
+/** What one commit changed against its first parent. These have no changeTrackingId: commits are read-only here. */
+export async function getCommitChanges(repo: string, commit: string) {
+  const [c, res] = await Promise.all([
+    json<{ parents: string[] }>(`${repoPath(repo)}/commits/${commit}?${API}`),
+    // shortcut: one page of up to 2000 files, like listChanges.
+    json<{ changes: Change[] }>(`${repoPath(repo)}/commits/${commit}/changes?top=2000&${API}`),
+  ]);
+  return { parent: c.parents[0], changes: files(res.changes) };
+}
 
 /** Threads with positions tracked to the given iteration, so they line up with the diff we show. */
 export const listThreads = async (repo: string, pr: number, iteration: number) =>

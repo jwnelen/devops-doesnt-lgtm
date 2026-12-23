@@ -225,7 +225,9 @@ select:focus, .search:focus-within, textarea:focus { border-color: var(--brand);
 .resize-handle:hover::after, .resize-handle:focus-visible::after, body.resizing .resize-handle::after { background: var(--brand); }
 .resize-handle:focus-visible { outline: none; }
 body.resizing { cursor: col-resize; user-select: none; }
-.files-side-head { display: grid; gap: var(--s-xs); padding: var(--s-sm); border-bottom: 1px solid var(--border); }
+.files-side-head { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-xs); padding: var(--s-sm); border-bottom: 1px solid var(--border); }
+.files-side-head select { width: 100%; text-overflow: ellipsis; } /* a long commit message must not widen the sidebar */
+.commit-note { font-size: var(--fs-xs); }
 .viewed-progress { display: flex; align-items: center; gap: var(--s-xs); font-size: var(--fs-xs); }
 .progress { flex: 1; height: 6px; background: var(--surface-tint); border-radius: var(--r-full); overflow: hidden; }
 .progress span { display: block; height: 100%; background: var(--tone-success); transition: width 0.2s; }

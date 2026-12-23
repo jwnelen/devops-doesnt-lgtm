@@ -16,7 +16,7 @@ type Props = {
   new: Notebook;
   threads: Thread[];
   drafts: ThreadDraft[];
-  addDraft: (side: Side, rawLine: number, text: string) => void;
+  addDraft?: (side: Side, rawLine: number, text: string) => void;
   renderItems: (data: LineItems) => ReactNode;
   theme: Theme;
   split: boolean;
@@ -87,7 +87,7 @@ function CellView({ pair, items, lang, addDraft, renderItems, theme, split, wrap
   const empty = !pair.old?.source && !pair.new?.source;
   const onAdd = (side: Side, line: number, text: string) => {
     const raw = (side === 'left' ? pair.old : pair.new)?.rawLines[line - 1];
-    if (raw) addDraft(side, raw, text);
+    if (raw) addDraft?.(side, raw, text);
   };
 
   return (
@@ -104,7 +104,7 @@ function CellView({ pair, items, lang, addDraft, renderItems, theme, split, wrap
       {empty ? <div className="nb-empty muted">Empty cell</div>
         : showSource ? (
           <CodeDiff oldText={pair.old?.source ?? ''} newText={pair.new?.source ?? ''} name={isCode ? `cell.${lang}` : 'cell.md'} lang={isCode ? lang : 'markdown'}
-            items={items} onAdd={onAdd} renderItems={renderItems} theme={theme} wrap={wrap} expandAll
+            items={items} onAdd={addDraft && onAdd} renderItems={renderItems} theme={theme} wrap={wrap} expandAll
             // A one-sided split wastes half the width.
             split={split && pair.status === 'modified'} />
         ) : <div className="nb-markdown"><Markdown text={cell.source} /></div>}

@@ -16,8 +16,9 @@ const langOf = (path: string) => { const l = getLang(path.split('/').pop()!); re
 const isBinary = (s: string) => s.slice(0, 8000).includes('\u0000');
 const isData = (path: string) => /\.(csv|parquet)$/i.test(path); // data files can be huge and are not reviewed, so never fetched
 
-export function DiffPane({ change, repo, pr, iteration, threads, drafts, me, theme, split, wrap }: {
+export function DiffPane({ change, repo, pr, iteration, threads, drafts, me, theme, split, wrap, readOnly }: {
   change: Change; repo: string; pr: number; iteration: number; threads: Thread[]; drafts: Draft[]; me: string; theme: Theme; split: boolean; wrap: boolean;
+  readOnly?: boolean; // a single commit: its line numbers are not the PR's, so comments would land in the wrong place
 }) {
   const [content, setContent] = useState<{ old: string; new: string; error?: string }>();
   const [view, setView] = useState<'rendered' | 'raw'>('rendered');
@@ -58,7 +59,7 @@ export function DiffPane({ change, repo, pr, iteration, threads, drafts, me, the
       {data.drafts.map((d) => <NewThreadDraft key={d.id} draft={d} me={me} />)}
     </div>
   );
-  const fileComments = (
+  const fileComments = readOnly ? null : (
     <div className="file-comments">
       {(fileLevel.threads.length > 0 || fileLevel.drafts.length > 0) && renderItems(fileLevel)}
       {commenting
@@ -91,8 +92,8 @@ export function DiffPane({ change, repo, pr, iteration, threads, drafts, me, the
       )}
       {fileComments}
       {notebook && view === 'rendered'
-        ? <NotebookDiff old={notebook.old} new={notebook.new} threads={threads.filter(anchorOf)} drafts={fileDrafts.filter(anchorOf)} addDraft={addDraft} renderItems={renderItems} theme={theme} split={split} wrap={wrap} />
-        : <CodeDiff oldText={content.old} newText={content.new} name={path.split('/').pop()!} lang={langOf(path)} items={items} onAdd={addDraft}
+        ? <NotebookDiff old={notebook.old} new={notebook.new} threads={threads.filter(anchorOf)} drafts={fileDrafts.filter(anchorOf)} addDraft={readOnly ? undefined : addDraft} renderItems={renderItems} theme={theme} split={split} wrap={wrap} />
+        : <CodeDiff oldText={content.old} newText={content.new} name={path.split('/').pop()!} lang={langOf(path)} items={items} onAdd={readOnly ? undefined : addDraft}
             renderItems={renderItems} theme={theme} split={split} wrap={wrap} />}
     </>
   );
