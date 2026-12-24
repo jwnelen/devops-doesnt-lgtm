@@ -94,6 +94,16 @@ export const listProjectPullRequests = async (creatorId?: string) =>
 
 export const getPullRequest = (repo: string, pr: number) => json<PullRequest>(`${prPath(repo, pr)}?${API}`);
 
+export type WorkItem = { id: number; fields: Record<string, string | undefined>; multilineFieldsFormat?: Record<string, string> };
+
+/** Work items linked to the PR, with all fields. Needs the token's Work Items (Read) scope. */
+export async function listPrWorkItems(repo: string, pr: number) {
+  const refs = (await json<{ value: { id: string }[] }>(`${prPath(repo, pr)}/workitems?${API}`)).value;
+  if (!refs.length) return [];
+  // Organization level: a linked work item can live in another project.
+  return (await json<{ value: WorkItem[] }>(`/_apis/wit/workitems?ids=${refs.map((r) => r.id).join(',')}&errorPolicy=omit&${API}`)).value.filter(Boolean);
+}
+
 export const listIterations = async (repo: string, pr: number) =>
   (await json<{ value: Iteration[] }>(`${prPath(repo, pr)}/iterations?${API}`)).value;
 

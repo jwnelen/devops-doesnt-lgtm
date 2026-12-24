@@ -51,8 +51,8 @@ DOMPurify.addHook('afterSanitizeAttributes', (n) => {
   if (n.tagName === 'A') { n.setAttribute('target', '_blank'); n.setAttribute('rel', 'noopener noreferrer'); }
 });
 /** Comments and descriptions are written by others: always sanitized. */
-export const Markdown = ({ text }: { text?: string }) => (
-  <div className="markdown" dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(marked.parse(text ?? '', { async: false, gfm: true, breaks: true })) }} />
+export const Markdown = ({ text, html }: { text?: string; html?: boolean }) => (
+  <div className="markdown" dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(html ? text ?? '' : marked.parse(text ?? '', { async: false, gfm: true, breaks: true })) }} />
 );
 
 export type Async<T> = { data?: T; error?: string; loading: boolean; reload: () => void };

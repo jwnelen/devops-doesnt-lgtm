@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import {
-  branch, createThread, getCommitChanges, getLineStats, getPullRequest, isTextComment, listChanges, listIterations, listPrCommits, listThreads, replyToThread,
+  branch, createThread, getCommitChanges, getLineStats, getPullRequest, isTextComment, listChanges, listIterations, listPrCommits, listPrWorkItems, listThreads, replyToThread,
   setThreadStatus, vote, VOTES, type Change, type PrCommit, type PullRequest, type Thread,
 } from './ado.ts';
 import { navigate, useApp } from './App.tsx';
@@ -86,13 +86,50 @@ function Overview({ pr, threads, drafts, repoId, me, iteration }: { pr: PullRequ
   const general = threads.filter((t) => !t.threadContext);
   const fileThreads = threads.filter((t) => t.threadContext);
   const newGeneral = drafts.filter(isThreadDraft).filter((x) => !x.path);
+  const { repos } = useApp();
+  const projectUrl = repos.find((r) => r.id === repoId)?.webUrl.split('/_git/')[0];
+  const workItems = useAsync(() => listPrWorkItems(repoId, pr.pullRequestId), [repoId, pr.pullRequestId]);
+  const [showWorkItems, setShowWorkItems] = useState(() => localStorage.getItem('showWorkItems') !== 'false');
+  const toggleWorkItems = () => { localStorage.setItem('showWorkItems', String(!showWorkItems)); setShowWorkItems(!showWorkItems); };
+  const hasWorkItems = !!workItems.error || !!workItems.data?.length;
   return (
     <div className="overview">
       <div className="overview-main">
-        <section className="card">
-          <h2>Description</h2>
-          {pr.description ? <Markdown text={pr.description} /> : <p className="muted">No description.</p>}
-        </section>
+        <div className="description-row">
+          <section className="card">
+            <h2 className="card-head">
+              Description
+              {hasWorkItems && (
+                <button className="button button-ghost button-small" onClick={toggleWorkItems} aria-expanded={showWorkItems}>
+                  {showWorkItems ? 'Hide' : 'Show'} work items{workItems.data && ` (${workItems.data.length})`}
+                </button>
+              )}
+            </h2>
+            {pr.description ? <Markdown text={pr.description} /> : <p className="muted">No description.</p>}
+          </section>
+          {hasWorkItems && showWorkItems && (
+            <section className="card">
+              <h2>Work items</h2>
+              {workItems.error && <><ErrorBox error={workItems.error} /><p className="muted">Reading work items needs the token's Work Items (Read) scope.</p></>}
+              {workItems.data?.map((w) => (
+                <article key={w.id} className="work-item">
+                  <h3>
+                    <a href={`${projectUrl}/_workitems/edit/${w.id}`} target="_blank" rel="noreferrer">{w.fields['System.WorkItemType']} {w.id}</a>
+                    {' '}{w.fields['System.Title']} <span className="pill">{w.fields['System.State']}</span>
+                  </h3>
+                  {WORK_ITEM_FIELDS.filter(([, f]) => w.fields[f]).map(([label, f]) => (
+                    <Fragment key={f}>
+                      <h4>{label}</h4>
+                      {/* Multi-line fields are HTML unless the item was switched to Markdown. */}
+                      <Markdown text={w.fields[f]} html={w.multilineFieldsFormat?.[f] !== 'markdown'} />
+                    </Fragment>
+                  ))}
+                  {!WORK_ITEM_FIELDS.some(([, f]) => w.fields[f]) && <p className="muted">No description.</p>}
+                </article>
+              ))}
+            </section>
+          )}
+        </div>
         <section className="card">
           <h2>Discussion</h2>
           {general.map((t) => <ThreadCard key={t.id} thread={t} drafts={drafts} me={me} repo={repoId} pr={pr.pullRequestId} />)}
@@ -122,6 +159,12 @@ function Overview({ pr, threads, drafts, repoId, me, iteration }: { pr: PullRequ
     </div>
   );
 }
+
+const WORK_ITEM_FIELDS = [
+  ['Description', 'System.Description'],
+  ['Repro steps', 'Microsoft.VSTS.TCM.ReproSteps'], // bugs have this instead of a description
+  ['Acceptance criteria', 'Microsoft.VSTS.Common.AcceptanceCriteria'],
+] as const;
 
 function Files({ commits, commit, changes, threads, drafts, stats, repoId, prId, iteration, me }: {
   commits: PrCommit[]; commit?: string; changes: Change[]; threads: Thread[]; drafts: Draft[]; stats?: Map<string, { added: number; deleted: number }>; repoId: string; prId: number; iteration: number; me: string;

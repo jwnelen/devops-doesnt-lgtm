@@ -227,6 +227,12 @@ select:focus, .search:focus-within, textarea:focus { border-color: var(--brand);
 
 .overview { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 300px; gap: var(--s-md); padding: var(--s-lg); overflow: auto; align-items: start; }
 .overview-main { display: grid; gap: var(--s-md); }
+.description-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--s-md); align-items: start; }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-sm); }
+.button-small { padding: 3px var(--s-xs); font-size: var(--fs-sm); font-weight: normal; }
+.work-item + .work-item { border-top: 1px solid var(--border); margin-top: var(--s-md); padding-top: var(--s-md); }
+.work-item h3 { font-size: var(--fs-md); margin: 0 0 var(--s-xs); }
+.work-item h4 { font-size: var(--fs-sm); color: var(--text-muted); margin: var(--s-sm) 0 var(--s-2xs); }
 .overview .thread { margin-bottom: var(--s-sm); }
 .reviewers { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-sm); }
 .reviewers li { display: flex; align-items: center; gap: var(--s-xs); font-size: var(--fs-sm); flex-wrap: wrap; }

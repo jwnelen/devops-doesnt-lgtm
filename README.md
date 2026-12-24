@@ -22,7 +22,7 @@ https://dev.azure.com/{organization}/{project}/_git/{repository}
 
 - **`ADO_ORG`**: the `{organization}` part, e.g. `contoso` for `https://dev.azure.com/contoso/...`. Older organizations use `https://{organization}.visualstudio.com/...`: use the part before `.visualstudio.com`. You can also find it under *Organization settings → Overview* (bottom left in Azure DevOps).
 - **`ADO_PROJECT`**: the `{project}` part, as its name (the URL shows spaces as `%20`; write them as plain spaces, e.g. `ADO_PROJECT=My Project`). It is also the name in the project picker at the top left.
-- **`ADO_PAT`**: a personal access token. Click the *User settings* icon (top right, next to your avatar) → *Personal access tokens* → *New Token*. Pick your organization, set an expiry date, choose *Custom defined* scopes and tick **Code → Read & write**. Copy the token right away: Azure DevOps shows it only once. When it expires, create a new one and replace the value in `.env`.
+- **`ADO_PAT`**: a personal access token. Click the *User settings* icon (top right, next to your avatar) → *Personal access tokens* → *New Token*. Pick your organization, set an expiry date, choose *Custom defined* scopes and tick **Code → Read & write** and **Work Items → Read** (for the linked work items on the overview; without it only that panel shows an error). Copy the token right away: Azure DevOps shows it only once. When it expires, create a new one and replace the value in `.env`.
 
 ## Features
 
@@ -36,7 +36,7 @@ https://dev.azure.com/{organization}/{project}/_git/{repository}
 - **Single commits**: the picker above the file tree shows *All changes* or one of the PR's commits (newest first), diffed against its parent, with its own +/− counts and *Viewed* marks. The commit is in the URL. Commit diffs are read-only: their line numbers aren't the PR's, so comments there would land in the wrong place.
 - **Inline comments**: hover a line and click **+**, on either the old or new side. Existing threads appear under their line (positions tracked to the latest push), with replies and a status dropdown (Active, Resolved, Won't fix, …).
 - **Drafts**: new comments, replies and status changes are all drafts: editable, deletable, highlighted. Markdown with preview; ⌘↵ saves. Drafts and *Viewed* marks are saved in `.state.json` in this folder (gitignored), so they survive closing the browser or stopping the server, and every address, browser and profile sees the same ones. Drafts from older versions (kept in the browser) move into the file the first time you open the app. If a save fails, a red banner says so and closing the tab asks first.
-- **Overview**: description (markdown), general discussion, every file comment, reviewers and votes.
+- **Overview**: description (markdown) with the linked work items beside it (type, title, state, description, repro steps, acceptance criteria; *Hide work items* collapses the panel and is remembered), general discussion, every file comment, reviewers and votes.
 - **Submit review**: posts all drafts in one go, optionally with a vote (Approve, Approve with suggestions, Wait for author, Reject). Each draft is removed only after it posted; on an error it stops and keeps the rest.
 - Light and dark theme. Icons from [Lucide](https://lucide.dev) (`lucide-static`, ISC).
 
