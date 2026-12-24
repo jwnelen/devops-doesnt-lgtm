@@ -6,3 +6,5 @@ dist
 .state.json
 .state.json.tmp
 .DS_Store
+
+.claude/skills
