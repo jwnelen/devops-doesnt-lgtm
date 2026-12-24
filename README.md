@@ -8,6 +8,8 @@ Are you used to GitHub or GitLab, and are you now forced to use Azure DevOps? An
 
 It works with any Azure DevOps organization. Everything you write (comments, replies, status changes) is a **draft** until you click **Submit review**, so the author gets nothing until you are done.
 
+![The PR list: open pull requests with reviewer state, comment counts and inferred stacks](docs/screenshots/pr-list.png)
+
 ## Features
 
 - **PR list**: PRs per repository or across all repos, colored by what they need, with filters, reviewer votes and your draft count.
