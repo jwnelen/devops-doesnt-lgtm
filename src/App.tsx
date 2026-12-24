@@ -7,7 +7,7 @@ import { saved } from './state.ts';
 import { Avatar, ErrorBox, Icon, Spinner, useAsync } from './ui.tsx';
 
 export type Theme = 'light' | 'dark';
-type AppCtx = { me?: { id: string; name: string }; repos: Repo[]; favorites: Repo[]; theme: Theme };
+type AppCtx = { me?: { id: string; name: string }; meError?: string; repos: Repo[]; favorites: Repo[]; theme: Theme };
 const Ctx = createContext<AppCtx>({ repos: [], favorites: [], theme: 'light' });
 export const useApp = () => useContext(Ctx);
 
@@ -38,7 +38,7 @@ export function App() {
 
   const [, route, repoId, prId, tab] = hash.split('?')[0].split('/');
   return (
-    <Ctx.Provider value={{ repos: repos.data ?? [], favorites: (repos.data ?? []).filter((r) => favoriteIds.data?.includes(r.id)), theme, me: me.data && { id: me.data.id, name: me.data.providerDisplayName } }}>
+    <Ctx.Provider value={{ repos: repos.data ?? [], favorites: (repos.data ?? []).filter((r) => favoriteIds.data?.includes(r.id)), theme, me: me.data && { id: me.data.id, name: me.data.providerDisplayName }, meError: me.error }}>
       <div className="app">
         <header className="topbar">
           <a className="brand" href="#/"><span className="brand-mark"><Icon name="gitPr" size={15} /></span>Reviewer</a>

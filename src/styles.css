@@ -82,6 +82,8 @@ button:disabled { cursor: default; opacity: 0.4; }
 :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: var(--r-2xs); }
 .muted { color: var(--text-muted); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+/* Scroll areas contain their absolutely positioned children (like .sr-only labels); otherwise those sit relative to the page and stretch it, giving it a second scrollbar. */
+.page, .overview, .diff-scroll, .tree { position: relative; }
 kbd {
   display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: var(--r-2xs);
   font-family: var(--mono); font-size: 10.5px; color: var(--text-muted); background: var(--surface); border: 1px solid var(--border-strong); border-bottom-width: 2px;

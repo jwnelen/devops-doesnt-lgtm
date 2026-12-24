@@ -12,14 +12,14 @@ export function PrList() {
   const { repos, favorites, me } = useApp();
   const [repoId, setRepoId] = useState(() => localStorage.getItem('repo') ?? '');
   const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState<Filter>('mine');
+  const [filter, setFilter] = useState<Filter>('review');
   const prs = useAsync(async () => (repoId === ALL ? listProjectPullRequests() : repoId ? listPullRequests(repoId) : []), [repoId]);
 
   const pick = (id: string) => {
     setRepoId(id);
     localStorage.setItem('repo', id);
-    // shortcut: every listed row fetches its comment count, and the project has ~500 open PRs; start on yours. Fetch counts only for rows in view if Open gets slow.
-    if (id === ALL) setFilter('mine');
+    // shortcut: every listed row fetches its comment count, and the project has ~500 open PRs; start on the ones waiting for you. Fetch counts only for rows in view if Open gets slow.
+    if (id === ALL) setFilter('review');
   };
   const matches = (f: Filter, p: PullRequest) => f === 'all' || (f === 'mine' ? p.createdBy.id === me?.id : p.reviewers.some((r) => r.id === me?.id));
   const searched = (prs.data ?? []).filter((p) =>
@@ -48,7 +48,7 @@ export function PrList() {
       {!repoId ? (
         <div className="empty">
           <strong>Pick where to review</strong>
-          <p>Choose a repository{favorites.length > 0 ? ', or one of your starred ones above' : ''}. Or start with every open pull request you created, across all repositories.</p>
+          <p>Choose a repository{favorites.length > 0 ? ', or one of your starred ones above' : ''}. Or start with every open pull request waiting for your review, across all repositories.</p>
           <button className="button button-primary" onClick={() => pick(ALL)}>Show all repositories</button>
         </div>
       ) : (

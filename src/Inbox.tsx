@@ -5,7 +5,7 @@ import { Avatar, ErrorBox, Icon, Spinner, timeAgo, useAsync, VOTE_STYLE } from '
 
 /** What others did on your open PRs, newest first. Reload the page to fetch again. */
 export function Inbox() {
-  const { me } = useApp();
+  const { me, meError } = useApp();
   const marks = useInbox();
   const data = useAsync(async () => {
     if (!me) return undefined;
@@ -18,7 +18,7 @@ export function Inbox() {
   const open = data.data?.events.filter((e) => marks[e.id] !== 'done') ?? [];
   const unread = open.filter((e) => !marks[e.id]).length;
 
-  if (data.error) return <main className="page"><ErrorBox error={data.error} /></main>;
+  if (data.error || meError) return <main className="page"><ErrorBox error={data.error ?? meError!} /></main>;
   if (!data.data) return <main className="page"><Spinner /></main>;
   return (
     <main className="page">
