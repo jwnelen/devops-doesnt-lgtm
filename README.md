@@ -10,19 +10,19 @@ A personal, local-only review UI for Azure DevOps pull requests. It works with a
 
 ## Features
 
-- **PR list** per repository, or for *All repositories* (in the picker, or click the selected favorite again to deselect it; it shows each PR's repository), colored by what each PR needs (your review, approved, waiting, draft): filter on *All / Review requested / Created by me* (opens on *Review requested*) or text, reviewers with their votes, your own vote, and your pending draft count.
-- **Inbox** (*Inbox* in the top bar): votes, comments and replies others left on your open PRs in every repo, newest first. Unread items are bold; **Read** keeps an item, **Done** (or *Mark all as done*) hides it. It fetches on page load; reload to see new activity. Marks are saved in `.state.json` like drafts.
-- **File tree** (drag its right edge to resize, double-click to reset; the width is remembered) with folders (single-child folders merged), change type (A/M/D/R), +/− lines per file and in total, comment counts, a filter, and **Viewed** checkboxes with a progress bar. Each folder has a ⋯ menu (mark all viewed or not viewed, expand or collapse all, copy path) and shows a ✓ once all its files are viewed; a folder collapses as soon as it is fully viewed. *Viewed* resets when a later push changes the file.
-- **Favorites**: the repos you starred in Azure DevOps are listed first and as one-click chips.
-- **File icons** from the VS Code Material Icon Theme (`material-icon-theme`): the theme's own manifest decides the icon, we only look names up in it.
-- **Jupyter notebooks** render cell by cell: Markdown rendered, code cells as highlighted diffs, outputs as in Jupyter (text, tracebacks, images, HTML tables), cells marked added/removed/modified, unchanged cells collapsed. Comments on a cell line are stored on the matching line of the raw `.ipynb`, so they show up correctly in Azure DevOps too. *Raw JSON* shows the plain file diff.
-- **Diff**: split or unified (added and deleted files are always unified), optional wrap, syntax highlighting by Shiki (the VS Code engine), expandable context, previous/next file. Keyboard: `j`/`k` next/previous file, `v` toggles *Viewed*. `.csv` and `.parquet` files are not loaded or shown (they can be huge and are not reviewed). The open file is in the URL, so reloads and bookmarks keep it.
-- **Single commits**: the picker above the file tree shows *All changes* or one of the PR's commits (newest first), diffed against its parent, with its own +/− counts and *Viewed* marks. The commit is in the URL. Commit diffs are read-only: their line numbers aren't the PR's, so comments there would land in the wrong place.
-- **Inline comments**: hover a line and click **+**, on either the old or new side. Existing threads appear under their line (positions tracked to the latest push), with replies and a status dropdown (Active, Resolved, Won't fix, …).
-- **Drafts**: new comments, replies and status changes are all drafts: editable, deletable, highlighted. Markdown with preview; ⌘↵ saves. Drafts and *Viewed* marks are saved in `.state.json` in this folder (gitignored), so they survive closing the browser or stopping the server, and every address, browser and profile sees the same ones. Drafts from older versions (kept in the browser) move into the file the first time you open the app. If a save fails, a red banner says so and closing the tab asks first.
-- **Overview**: description (markdown) with the linked work items in the sidebar (type, title, state, description, repro steps, acceptance criteria; *Hide work items* collapses the panel and is remembered), general discussion, every file comment, reviewers and votes.
-- **Submit review**: posts all drafts in one go, optionally with a vote (Approve, Approve with suggestions, Wait for author, Reject). Each draft is removed only after it posted; on an error it stops and keeps the rest.
-- Light and dark theme. UI font Instrument Sans (`@fontsource-variable/instrument-sans`, OFL, self-hosted); code uses your system monospace. Icons from [Lucide](https://lucide.dev) (`lucide-static`, ISC).
+- **PR list**: PRs per repository or across all repos, colored by what they need, with filters, reviewer votes and your draft count.
+- **Inbox**: votes, comments and replies others left on your open PRs, with *Read* and *Done* marks.
+- **File tree**: resizable tree with change types, +/− lines, comment counts, a filter and *Viewed* checkboxes that reset when a file changes.
+- **Favorites**: the repos you starred in Azure DevOps come first, as one-click chips.
+- **File icons**: from the VS Code Material Icon Theme.
+- **Jupyter notebooks**: diffed cell by cell with rendered Markdown and outputs, comments landing on the right line of the raw `.ipynb`.
+- **Diff**: split or unified with Shiki highlighting, expandable context and `j`/`k`/`v` shortcuts; `.csv` and `.parquet` are skipped.
+- **Single commits**: view one commit's changes on its own, read-only.
+- **Inline comments**: comment on either side of any line, and reply to or change the status of existing threads.
+- **Drafts**: comments, replies and status changes stay editable drafts in `.state.json` until you submit.
+- **Overview**: description, linked work items, general discussion, all file comments and reviewers in one place.
+- **Submit review**: posts all drafts at once with an optional vote, keeping any that fail.
+- **Themes**: light and dark, with Instrument Sans and [Lucide](https://lucide.dev) icons.
 
 ## Local setup
 
