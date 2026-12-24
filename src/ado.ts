@@ -194,3 +194,17 @@ export const VOTES = [
 
 export const isTextComment = (c: Comment) => !c.isDeleted && (c.commentType === 'text' || c.commentType === 1);
 export const branch = (ref: string) => ref.replace(/^refs\/heads\//, '');
+
+/** Azure DevOps has no stacked PRs, so infer them: a PR that targets another open PR's source branch sits on top of it. */
+export function stackLinks(prs: PullRequest[]) {
+  const bySource = new Map(prs.map((p) => [`${p.repository.id} ${p.sourceRefName}`, p]));
+  const links = new Map<number, { below?: PullRequest; above: PullRequest[] }>();
+  const at = (id: number) => links.get(id) ?? links.set(id, { above: [] }).get(id)!;
+  for (const p of prs) {
+    const below = bySource.get(`${p.repository.id} ${p.targetRefName}`);
+    if (!below || below === p) continue;
+    at(p.pullRequestId).below = below;
+    at(below.pullRequestId).above.push(p);
+  }
+  return links;
+}

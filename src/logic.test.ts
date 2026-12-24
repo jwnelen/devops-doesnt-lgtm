@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { buildTree, flatten, folderPaths, foldersContaining } from './tree.ts';
-import { fileDiffParam, type Thread } from './ado.ts';
+import { fileDiffParam, stackLinks, type PullRequest, type Thread } from './ado.ts';
 import { isAllowed } from '../server/proxy.mjs';
 
 // drafts.ts touches localStorage on import.
@@ -195,4 +195,15 @@ test('inbox lists votes, comments and replies by others, read from the threads',
     ['r/5/1/3', 'reply', 'Ann', '/a.cs'],
     ['r/5/2', 'vote', 'Ann', -5],
   ]);
+});
+
+test('stacked PRs are inferred from one PR targeting another open PR\'s source branch', () => {
+  const pr = (id: number, source: string, target: string, repo = 'r') =>
+    ({ pullRequestId: id, sourceRefName: `refs/heads/${source}`, targetRefName: `refs/heads/${target}`, repository: { id: repo } }) as PullRequest;
+  const links = stackLinks([pr(1, 'a', 'main'), pr(2, 'b', 'a'), pr(3, 'c', 'b'), pr(4, 'x', 'a', 'other'), pr(5, 'd', 'main')]);
+  assert.equal(links.get(1)?.below, undefined);
+  assert.deepEqual(links.get(1)?.above.map((p) => p.pullRequestId), [2]);
+  assert.equal(links.get(3)?.below?.pullRequestId, 2);
+  assert.equal(links.has(4), false); // same branch name in another repo is not a stack
+  assert.equal(links.has(5), false);
 });
