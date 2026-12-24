@@ -1,0 +1,32 @@
+name: Release
+# Merging dev into main publishes a release when package.json has a version that is not tagged yet.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 26, cache: npm }
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+      - name: Tag and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$(node -p "require('./package.json').version")"
+          if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+            echo "$tag is already released; nothing to do."
+            exit 0
+          fi
+          prev=$(git describe --tags --abbrev=0 2>/dev/null || true)
+          git log --no-merges --pretty='- %s' ${prev:+$prev..}HEAD > notes.md
+          gh release create "$tag" --target "$GITHUB_SHA" --title "$tag" --notes-file notes.md

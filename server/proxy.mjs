@@ -46,12 +46,16 @@ export function createStateStore(file) {
       throw e; // a corrupt file must not be silently replaced by an empty one
     }
   };
-  const set = (key, value) => (queue = queue.then(async () => {
-    const state = await read();
-    if (value === null) delete state[key]; else state[key] = value;
-    await writeFile(file + '.tmp', JSON.stringify(state));
-    await rename(file + '.tmp', file);
-  }));
+  const set = (key, value) => {
+    const run = queue.then(async () => {
+      const state = await read();
+      if (value === null) delete state[key]; else state[key] = value;
+      await writeFile(file + '.tmp', JSON.stringify(state));
+      await rename(file + '.tmp', file);
+    });
+    queue = run.catch(() => {}); // one failed write must not fail every later one
+    return run;
+  };
   return { read, set };
 }
 
@@ -62,7 +66,7 @@ export function createProxy({ org, project, pat }) {
 
   const store = createStateStore(fileURLToPath(new URL('../.state.json', import.meta.url)));
 
-  return async (req, res, next) => {
+  const handle = async (req, res, next) => {
     const url = new URL(req.url, 'http://local');
     const isState = url.pathname === '/local/state' || url.pathname.startsWith('/local/state/');
     if (!url.pathname.startsWith('/ado/') && !isState) return next();
@@ -114,4 +118,10 @@ export function createProxy({ org, project, pat }) {
       fail(502, String(e));
     }
   };
+  // Connect ignores the promise; an uncaught error (bad %-escape, aborted upload) would stop the whole server.
+  // Answered here, not with next(e): in dev, Vite would show any page's bad request as an error overlay in the app.
+  return (req, res, next) => handle(req, res, next).catch((e) => {
+    if (!res.headersSent) res.writeHead(400, { 'Content-Type': 'text/plain' });
+    res.end(String(e));
+  });
 }

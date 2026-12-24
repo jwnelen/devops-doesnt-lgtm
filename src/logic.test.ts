@@ -62,6 +62,60 @@ test('state file: atomic set, delete with null, survives a new store', async () 
   assert.deepEqual(JSON.parse(await readFile(file, 'utf8')), { drafts: [{ id: 'a' }] });
 });
 
+test('state file: a failed write does not block later writes', async () => {
+  const { mkdtemp, mkdir, rmdir } = await import('node:fs/promises');
+  const { join } = await import('node:path');
+  const { tmpdir } = await import('node:os');
+  const { createStateStore } = await import('../server/proxy.mjs');
+  const file = join(await mkdtemp(join(tmpdir(), 'state-')), '.state.json');
+  const store = createStateStore(file);
+  await mkdir(file + '.tmp'); // writing the temp file now fails
+  await assert.rejects(store.set('a', 1));
+  await rmdir(file + '.tmp');
+  await store.set('b', 2);
+  assert.deepEqual(await store.read(), { b: 2 });
+});
+
+test('a save that failed is retried by the next save, and the error stays until it lands', async () => {
+  const { saved } = await import('./state.ts');
+  const realFetch = globalThis.fetch;
+  const writes: string[] = [];
+  let down = true;
+  globalThis.fetch = (async (url: string, init: RequestInit) => {
+    if (down) throw new Error('server down');
+    writes.push(`${decodeURIComponent(url.split('/').pop()!)}=${init.body}`);
+    return new Response(null, { status: 204 });
+  }) as typeof fetch;
+  const settle = () => new Promise((r) => setTimeout(r, 0));
+  try {
+    saved.set('drafts', [{ id: 'a' }]);
+    await settle();
+    assert.match(saved.error()!, /server down/);
+    down = false;
+    saved.set('viewed:r:1', { '/x': '1' }); // a different key
+    await settle();
+    assert.deepEqual(writes.sort(), ['drafts=[{"id":"a"}]', 'viewed:r:1={"/x":"1"}']);
+    assert.equal(saved.error(), null);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test('proxy refuses other hosts and sites, and survives a bad request', async () => {
+  const { createProxy } = await import('../server/proxy.mjs');
+  const proxy = createProxy({ org: 'o', project: 'p', pat: 'secret' });
+  // Resolves with the status written, or 0 when the request was passed on with next().
+  const call = (headers: Record<string, string>, url = '/local/state/x') => new Promise<number>((resolve) => {
+    const req = Object.assign((async function* () {})(), { url, method: 'GET', headers });
+    proxy(req, { writeHead: (code: number) => resolve(code), end: () => {} }, () => resolve(0));
+  });
+  assert.equal(await call({ host: 'evil.com' }), 403);
+  assert.equal(await call({ host: 'localhost.evil.com:4747' }), 403);
+  assert.equal(await call({ host: 'localhost:4747', origin: 'http://evil.com' }), 403);
+  assert.equal(await call({ host: 'localhost:4747' }), 405); // past the checks: GET of one key is not a route
+  assert.equal(await call({ host: 'localhost:4747' }, '/local/state/%E0'), 400); // bad escape: an error, not a crash
+});
+
 test('publish order is threads, replies, statuses', () => {
   const ds = publishOrder([
     { id: '1', repo: 'r', pr: 1, kind: 'status', threadId: 1, status: 'fixed' },

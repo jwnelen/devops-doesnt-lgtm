@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from 'react';
 import {
   branch, createThread, getCommitChanges, getLineStats, getPullRequest, isTextComment, listChanges, listIterations, listPrCommits, listPrWorkItems, listThreads, replyToThread,
   setThreadStatus, vote, VOTES, type Change, type PrCommit, type PullRequest, type Thread,
@@ -177,12 +177,12 @@ function Files({ commits, commit, changes, threads, drafts, stats, repoId, prId,
   const [sideWidth, setSideWidth] = useState(() => Number(localStorage.getItem('sidebarWidth')) || DEFAULT_SIDEBAR);
   const viewedKey = `viewed:${repoId}:${prId}${commit ? `:${commit}` : ''}`; // viewing one commit is not viewing the PR's change
   // Viewed remembers the file version, so a file changed by a new push shows up as unviewed again (like GitHub).
-  const [viewedMap, setViewedMap] = useState<Record<string, string>>(() => saved.get(viewedKey) ?? {});
+  // Read from the shared store, not a copy, so marks made in another tab are kept.
+  const viewedMap = useSyncExternalStore(saved.subscribe, () => saved.get<Record<string, string>>(viewedKey) ?? NO_VIEWED);
   const isViewed = (c: Change) => viewedMap[c.item.path] === (c.item.objectId ?? 'deleted');
   const setViewed = (cs: Change[], on: boolean) => {
     const next = { ...viewedMap };
     for (const c of cs) if (on) next[c.item.path] = c.item.objectId ?? 'deleted'; else delete next[c.item.path];
-    setViewedMap(next);
     saved.set(viewedKey, next);
     return next;
   };
@@ -308,6 +308,7 @@ function Files({ commits, commit, changes, threads, drafts, stats, repoId, prId,
   );
 }
 
+const NO_VIEWED: Record<string, string> = {}; // stable empty value for useSyncExternalStore
 const DEFAULT_SIDEBAR = 320;
 const clampWidth = (w: number) => Math.round(Math.min(Math.max(w, 200), window.innerWidth * 0.7));
 
