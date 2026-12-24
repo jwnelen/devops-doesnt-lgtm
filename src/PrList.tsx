@@ -1,6 +1,6 @@
 import { useState, type CSSProperties } from 'react';
 import { branch, countComments, listProjectPullRequests, listPullRequests, type PullRequest } from './ado.ts';
-import { navigate, useApp } from './App.tsx';
+import { useApp } from './App.tsx';
 import { usePrDrafts } from './drafts.ts';
 import { Avatar, ErrorBox, hueOf, Icon, Spinner, timeAgo, useAsync, VOTE_STYLE } from './ui.tsx';
 
@@ -12,7 +12,7 @@ export function PrList() {
   const { repos, favorites, me } = useApp();
   const [repoId, setRepoId] = useState(() => localStorage.getItem('repo') ?? '');
   const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState<Filter>(() => (repoId === ALL ? 'mine' : 'all'));
+  const [filter, setFilter] = useState<Filter>('mine');
   const prs = useAsync(async () => (repoId === ALL ? listProjectPullRequests() : repoId ? listPullRequests(repoId) : []), [repoId]);
 
   const pick = (id: string) => {
@@ -31,8 +31,7 @@ export function PrList() {
       <div className="page-head">
         <h1>Pull requests</h1>
         <label className="field">
-          <span className="field-label">Repository</span>
-          <select value={repoId} onChange={(e) => pick(e.target.value)}>
+          <select value={repoId} onChange={(e) => pick(e.target.value)} aria-label="Repository">
             <option value="">Choose a repository</option>
             <option value={ALL}>All repositories</option>
             {favorites.length > 0 && <optgroup label="Favorites">{favorites.map((r) => <option key={r.id} value={r.id}>★ {r.name}</option>)}</optgroup>}
@@ -42,15 +41,21 @@ export function PrList() {
       </div>
       {favorites.length > 0 && (
         <div className="favorites" role="group" aria-label="Favorite repositories">
-          {favorites.map((r) => <button key={r.id} className="chip" aria-pressed={r.id === repoId} onClick={() => pick(r.id === repoId ? ALL : r.id)}>★ {r.name}</button>)}
+          {favorites.map((r) => <button key={r.id} className="chip" aria-pressed={r.id === repoId} onClick={() => pick(r.id === repoId ? ALL : r.id)}><Icon name="star" size={13} />{r.name}</button>)}
         </div>
       )}
 
-      {!repoId ? <div className="empty">Choose a repository to see its active pull requests.</div> : (
+      {!repoId ? (
+        <div className="empty">
+          <strong>Pick where to review</strong>
+          <p>Choose a repository{favorites.length > 0 ? ', or one of your starred ones above' : ''}. Or start with every open pull request you created, across all repositories.</p>
+          <button className="button button-primary" onClick={() => pick(ALL)}>Show all repositories</button>
+        </div>
+      ) : (
         <>
           <label className="search search-wide">
             <Icon name="search" />
-            <input placeholder="Filter by title, author, label or !id" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Filter pull requests" />
+            <input placeholder="Filter by title, author, label or !id…" autoComplete="off" spellCheck={false} value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Filter pull requests" />
           </label>
           <section className="pr-box">
             <div className="pr-box-head" role="group" aria-label="Filter">
@@ -62,7 +67,7 @@ export function PrList() {
             </div>
             {prs.error ? <ErrorBox error={prs.error} />
               : prs.loading ? <Spinner />
-              : !visible.length ? <div className="pr-box-empty">No pull requests match.</div>
+              : !visible.length ? <div className="pr-box-empty"><strong>No pull requests here</strong>{query ? 'Nothing matches that filter. Clear it, or try another tab.' : 'Try another tab or repository.'}</div>
               : <ul className="pr-list">{visible.map((p) => <PrRow key={p.pullRequestId} pr={p} repoId={p.repository.id} repoName={repoId === ALL ? p.repository.name : undefined} />)}</ul>}
           </section>
         </>
@@ -81,10 +86,10 @@ const PrIcon = ({ draft, className }: { draft?: boolean; className?: string }) =
 /** The review state, said the way GitHub says it, with a matching color. */
 function reviewState(pr: PullRequest) {
   const votes = pr.reviewers.map((r) => r.vote);
-  if (votes.includes(-10)) return { tone: 'danger', label: 'Rejected', mark: '✕' };
-  if (votes.includes(-5)) return { tone: 'warning', label: 'Waiting for author', mark: '●' };
-  if (votes.some((v) => v > 0)) return { tone: 'success', label: 'Approved', mark: '✓' };
-  return { tone: 'muted', label: 'Review required', mark: '' };
+  if (votes.includes(-10)) return { tone: 'danger', label: 'Rejected', icon: 'close' as const };
+  if (votes.includes(-5)) return { tone: 'warning', label: 'Waiting for author', icon: 'circleDot' as const };
+  if (votes.some((v) => v > 0)) return { tone: 'success', label: 'Approved', icon: 'checkmark' as const };
+  return { tone: 'muted', label: 'Review required' };
 }
 
 /** Labels get a stable color per name from the design system's core palette. */
@@ -102,7 +107,7 @@ export function PrRow({ pr, repoId, repoName }: { pr: PullRequest; repoId: strin
   const state = reviewState(pr);
   return (
     <li>
-      <button className="pr-row" onClick={() => navigate(`#/pr/${repoId}/${pr.pullRequestId}/files`)}>
+      <a className="pr-row" href={`#/pr/${repoId}/${pr.pullRequestId}`}>
         <PrIcon draft={pr.isDraft} className={`pr-icon ${pr.isDraft ? 'pr-icon-draft' : 'pr-icon-open'}`} />
         <span className="pr-row-main">
           <span className="pr-row-title">
@@ -110,16 +115,19 @@ export function PrRow({ pr, repoId, repoName }: { pr: PullRequest; repoId: strin
             {pr.isDraft && <span className="pill pill-draft">Draft</span>}
             {pr.labels?.filter((l) => l.active).map((l) => <Label key={l.name} name={l.name} />)}
             {myVote === 0 && <span className="pill pill-mine">Your review requested</span>}
-            {drafts.length > 0 && <span className="pill pill-warning">✎ {drafts.length} draft{drafts.length > 1 ? 's' : ''}</span>}
+            {drafts.length > 0 && <span className="pill pill-warning"><Icon name="edit" size={11} />{drafts.length} draft{drafts.length > 1 ? 's' : ''}</span>}
           </span>
           <span className="pr-row-meta">
             {repoName && <span className="pr-author">{repoName}</span>}
             <span className="pr-id">!{pr.pullRequestId}</span>
-            <span>· <strong className="pr-author">{pr.createdBy.displayName}</strong> opened {timeAgo(pr.creationDate)}</span>
-            <span className={`review-state tone-text-${state.tone}`}>· {state.mark && <b>{state.mark}</b>} {state.label}</span>
-            {pr.mergeStatus === 'conflicts' && <span className="tone-text-danger">· <b>✕</b> Merge conflicts</span>}
+            <span>·</span>
+            <span><strong className="pr-author">{pr.createdBy.displayName}</strong> opened {timeAgo(pr.creationDate)}</span>
+            <span>·</span>
+            <span className={`review-state tone-text-${state.tone}`}>{state.icon && <Icon name={state.icon} size={13} />}{state.label}</span>
+            {pr.mergeStatus === 'conflicts' && <><span>·</span><span className="review-state tone-text-danger"><Icon name="close" size={13} />Merge conflicts</span></>}
             <span className="branches">
-              · <code className="branch branch-source">{branch(pr.sourceRefName)}</code>
+              <span>·</span>
+              <code className="branch branch-source">{branch(pr.sourceRefName)}</code>
               <span aria-label="into">→</span>
               <code className="branch branch-target">{branch(pr.targetRefName)}</code>
             </span>
@@ -138,7 +146,7 @@ export function PrRow({ pr, repoId, repoName }: { pr: PullRequest; repoId: strin
             <Icon name="message" size={16} />{comments.data || ''}
           </span>
         </span>
-      </button>
+      </a>
     </li>
   );
 }

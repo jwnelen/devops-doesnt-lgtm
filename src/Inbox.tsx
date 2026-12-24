@@ -1,5 +1,5 @@
 import { listPrThreads, listProjectPullRequests } from './ado.ts';
-import { navigate, useApp } from './App.tsx';
+import { useApp } from './App.tsx';
 import { inboxEvents, mark, useInbox, type InboxEvent } from './inbox.ts';
 import { Avatar, ErrorBox, Icon, Spinner, timeAgo, useAsync, VOTE_STYLE } from './ui.tsx';
 
@@ -31,7 +31,7 @@ export function Inbox() {
             <Icon name="checkmark" size={14} />Mark all as done
           </button>
         </div>
-        {!open.length ? <div className="pr-box-empty">All caught up.</div>
+        {!open.length ? <div className="pr-box-empty"><strong>All caught up</strong>New votes, comments and replies on your open pull requests show up here.</div>
           : <ul className="pr-list">{open.map((e) => <EventRow key={e.id} event={e} read={marks[e.id] === 'read'} />)}</ul>}
       </section>
     </main>
@@ -44,7 +44,7 @@ function EventRow({ event: e, read }: { event: InboxEvent; read: boolean }) {
     : <>{e.kind === 'reply' ? 'replied' : 'commented'}{e.path && <> on <code>{e.path.split('/').pop()}</code></>}</>;
   return (
     <li className={`inbox-row ${read ? '' : 'is-unread'}`}>
-      <button className="pr-row" onClick={() => { if (!read) mark([e.id], 'read'); navigate(`#/pr/${e.pr.repository.id}/${e.pr.pullRequestId}`); }}>
+      <a className="pr-row" href={`#/pr/${e.pr.repository.id}/${e.pr.pullRequestId}`} onClick={() => { if (!read) mark([e.id], 'read'); }}>
         <span className="inbox-dot" aria-label={read ? undefined : 'Unread'} />
         <Avatar name={e.who} size={28} />
         <span className="pr-row-main">
@@ -57,7 +57,7 @@ function EventRow({ event: e, read }: { event: InboxEvent; read: boolean }) {
           </span>
           {e.text && <span className="inbox-text">{e.text}</span>}
         </span>
-      </button>
+      </a>
       <span className="inbox-actions">
         {!read && <button className="button button-ghost" onClick={() => mark([e.id], 'read')}>Read</button>}
         <button className="button button-ghost" onClick={() => mark([e.id], 'done')}><Icon name="checkmark" size={14} />Done</button>

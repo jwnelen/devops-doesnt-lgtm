@@ -63,7 +63,7 @@ export function DiffPane({ change, repo, pr, iteration, threads, drafts, me, the
     <div className="file-comments">
       {(fileLevel.threads.length > 0 || fileLevel.drafts.length > 0) && renderItems(fileLevel)}
       {commenting
-        ? <Composer placeholder="Comment on this file" onCancel={() => setCommenting(false)}
+        ? <Composer placeholder="Comment on this file…" onCancel={() => setCommenting(false)}
             onSave={(text) => { store.add({ repo, pr, iteration, text, path, trackingId: change.changeTrackingId }); setCommenting(false); }} />
         : <button className="reply-input" onClick={() => setCommenting(true)}>Comment on this file…</button>}
     </div>

@@ -95,46 +95,22 @@ function Overview({ pr, threads, drafts, repoId, me, iteration }: { pr: PullRequ
   return (
     <div className="overview">
       <div className="overview-main">
-        <div className="description-row">
-          <section className="card">
-            <h2 className="card-head">
-              Description
-              {hasWorkItems && (
-                <button className="button button-ghost button-small" onClick={toggleWorkItems} aria-expanded={showWorkItems}>
-                  {showWorkItems ? 'Hide' : 'Show'} work items{workItems.data && ` (${workItems.data.length})`}
-                </button>
-              )}
-            </h2>
-            {pr.description ? <Markdown text={pr.description} /> : <p className="muted">No description.</p>}
-          </section>
-          {hasWorkItems && showWorkItems && (
-            <section className="card">
-              <h2>Work items</h2>
-              {workItems.error && <><ErrorBox error={workItems.error} /><p className="muted">Reading work items needs the token's Work Items (Read) scope.</p></>}
-              {workItems.data?.map((w) => (
-                <article key={w.id} className="work-item">
-                  <h3>
-                    <a href={`${projectUrl}/_workitems/edit/${w.id}`} target="_blank" rel="noreferrer">{w.fields['System.WorkItemType']} {w.id}</a>
-                    {' '}{w.fields['System.Title']} <span className="pill">{w.fields['System.State']}</span>
-                  </h3>
-                  {WORK_ITEM_FIELDS.filter(([, f]) => w.fields[f]).map(([label, f]) => (
-                    <Fragment key={f}>
-                      <h4>{label}</h4>
-                      {/* Multi-line fields are HTML unless the item was switched to Markdown. */}
-                      <Markdown text={w.fields[f]} html={w.multilineFieldsFormat?.[f] !== 'markdown'} />
-                    </Fragment>
-                  ))}
-                  {!WORK_ITEM_FIELDS.some(([, f]) => w.fields[f]) && <p className="muted">No description.</p>}
-                </article>
-              ))}
-            </section>
-          )}
-        </div>
+        <section className="card">
+          <h2 className="card-head">
+            Description
+            {hasWorkItems && (
+              <button className="button button-ghost button-small" onClick={toggleWorkItems} aria-expanded={showWorkItems} aria-controls="work-items">
+                {showWorkItems ? 'Hide' : 'Show'} work items{workItems.data && ` (${workItems.data.length})`}
+              </button>
+            )}
+          </h2>
+          {pr.description ? <Markdown text={pr.description} /> : <p className="muted">No description.</p>}
+        </section>
         <section className="card">
           <h2>Discussion</h2>
           {general.map((t) => <ThreadCard key={t.id} thread={t} drafts={drafts} me={me} repo={repoId} pr={pr.pullRequestId} />)}
           {newGeneral.map((x) => <NewThreadDraft key={x.id} draft={x} me={me} />)}
-          <Composer autoFocus={false} placeholder="Add a general comment" onSave={(text) => store.add({ repo: repoId, pr: pr.pullRequestId, iteration, text })} />
+          <Composer autoFocus={false} placeholder="Add a general comment…" onSave={(text) => store.add({ repo: repoId, pr: pr.pullRequestId, iteration, text })} />
         </section>
         {fileThreads.length > 0 && (
           <section className="card">
@@ -143,18 +119,43 @@ function Overview({ pr, threads, drafts, repoId, me, iteration }: { pr: PullRequ
           </section>
         )}
       </div>
-      <aside className="overview-side card">
-        <h2>Reviewers</h2>
-        <ul className="reviewers">
-          {pr.reviewers.map((r) => (
-            <li key={r.id}>
-              <Avatar name={r.displayName} />
-              <span className="reviewer-name">{r.displayName.replace(/^\[.*?\]\\/, '')}{r.isRequired && <span className="muted"> · required</span>}</span>
-              <span className={`pill pill-${VOTE_STYLE[r.vote]?.tone}`}>{VOTE_STYLE[r.vote]?.label}</span>
-            </li>
-          ))}
-          {!pr.reviewers.length && <li className="muted">No reviewers</li>}
-        </ul>
+      <aside className="overview-side">
+        {hasWorkItems && showWorkItems && (
+          <section className="card work-items" id="work-items">
+            <h2>Work items</h2>
+            {workItems.error && <><ErrorBox error={workItems.error} /><p className="muted">Reading work items needs the token's Work Items (Read) scope.</p></>}
+            {workItems.data?.map((w) => (
+              <article key={w.id} className="work-item">
+                <div className="work-item-meta">
+                  <a href={`${projectUrl}/_workitems/edit/${w.id}`} target="_blank" rel="noreferrer">{w.fields['System.WorkItemType']} {w.id}</a>
+                  <span className="pill">{w.fields['System.State']}</span>
+                </div>
+                <h3>{w.fields['System.Title']}</h3>
+                {WORK_ITEM_FIELDS.filter(([, f]) => w.fields[f]).map(([label, f]) => (
+                  <Fragment key={f}>
+                    <h4>{label}</h4>
+                    {/* Multi-line fields are HTML unless the item was switched to Markdown. */}
+                    <Markdown text={w.fields[f]} html={w.multilineFieldsFormat?.[f] !== 'markdown'} />
+                  </Fragment>
+                ))}
+                {!WORK_ITEM_FIELDS.some(([, f]) => w.fields[f]) && <p className="muted">No description.</p>}
+              </article>
+            ))}
+          </section>
+        )}
+        <section className="card">
+          <h2>Reviewers</h2>
+          <ul className="reviewers">
+            {pr.reviewers.map((r) => (
+              <li key={r.id}>
+                <Avatar name={r.displayName} />
+                <span className="reviewer-name">{r.displayName.replace(/^\[.*?\]\\/, '')}{r.isRequired && <span className="muted"> · required</span>}</span>
+                <span className={`pill pill-${VOTE_STYLE[r.vote]?.tone}`}>{VOTE_STYLE[r.vote]?.label}</span>
+              </li>
+            ))}
+            {!pr.reviewers.length && <li className="muted">No reviewers</li>}
+          </ul>
+        </section>
       </aside>
     </div>
   );
@@ -209,7 +210,24 @@ function Files({ commits, commit, changes, threads, drafts, stats, repoId, prId,
   const current = changes.find((c) => c.item.path === selected) ?? ordered[0];
   const idx = ordered.indexOf(current);
   const diffRef = useRef<HTMLDivElement>(null);
-  useEffect(() => { diffRef.current?.scrollTo({ top: 0 }); }, [current]);
+  useEffect(() => {
+    diffRef.current?.scrollTo({ top: 0 });
+    document.querySelector('.tree-file[aria-current]')?.scrollIntoView({ block: 'nearest' }); // keeps j/k in view
+  }, [current]);
+  // j/k: next/previous file, v: toggle viewed. A ref holds the latest handler, so one listener serves every render.
+  const onKey = useRef<(e: KeyboardEvent) => void>(undefined);
+  onKey.current = (e) => {
+    const typing = e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable]');
+    if (e.metaKey || e.ctrlKey || e.altKey || typing || document.querySelector('dialog[open]')) return;
+    if (e.key === 'j' && idx < ordered.length - 1) select(ordered[idx + 1]);
+    else if (e.key === 'k' && idx > 0) select(ordered[idx - 1]);
+    else if (e.key === 'v' && current) toggleViewed(current);
+  };
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => onKey.current?.(e);
+    addEventListener('keydown', on);
+    return () => removeEventListener('keydown', on);
+  }, []);
 
   const byPath = useMemo(() => {
     const m = new Map<string, Thread[]>();
@@ -234,6 +252,7 @@ function Files({ commits, commit, changes, threads, drafts, stats, repoId, prId,
   );
   if (!current) return <div className="empty">{commits.length > 0 && picker}{commit ? 'This commit' : 'This pull request'} has no file changes.</div>;
   const [, letter, tone] = changeBadge(current.changeType);
+  const oneSided = /add|delete/.test(current.changeType); // a split view of an added or deleted file is half empty
   const pref = (key: string, set: (v: boolean) => void) => (v: boolean) => { set(v); localStorage.setItem(key, String(v)); };
 
   return (
@@ -244,7 +263,7 @@ function Files({ commits, commit, changes, threads, drafts, stats, repoId, prId,
           {commit && <span className="commit-note muted">One commit, read-only. Comment under All changes.</span>}
           <label className="search">
             <Icon name="search" />
-            <input placeholder="Filter files" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Filter files" />
+            <input placeholder="Filter files…" autoComplete="off" spellCheck={false} value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Filter files" />
           </label>
           <div className="viewed-progress" title={`${viewedCount} of ${changes.length} files viewed`}>
             <span className="progress"><span style={{ width: `${(viewedCount / changes.length) * 100}%` }} /></span>
@@ -253,30 +272,36 @@ function Files({ commits, commit, changes, threads, drafts, stats, repoId, prId,
         </div>
         <FileTree nodes={tree} selected={current.item.path} onSelect={select} stats={stats} viewed={isViewed} setViewed={setViewed}
           comments={counts} collapsed={collapsed} setCollapsed={setCollapsed} />
+        <p className="files-side-foot"><kbd>j</kbd><kbd>k</kbd> next / previous file <kbd>v</kbd> viewed</p>
         <ResizeHandle width={sideWidth} onChange={setSideWidth} />
       </aside>
       <section className="files-main">
         <div className="file-head">
           <img className="file-icon" src={fileIconUrl(current.item.path)} alt="" />
           <code className="file-path" title={current.item.path}>
-            {current.originalPath && current.originalPath !== current.item.path && <span className="muted">{current.originalPath} → </span>}
-            {current.item.path}
+            <span dir="ltr">
+              {current.originalPath && current.originalPath !== current.item.path && <span className="muted">{current.originalPath} → </span>}
+              {current.item.path}
+            </span>
           </code>
           <LineCounts s={stats?.get(current.item.path)} />
           <span className={`change-badge tone-${tone}`} title={current.changeType}>{letter}</span>
           <span className="topbar-spacer" />
-          <div className="segmented" role="group" aria-label="Diff layout">
-            <button aria-pressed={split} onClick={() => pref('split', setSplit)(true)}>Split</button>
-            <button aria-pressed={!split} onClick={() => pref('split', setSplit)(false)}>Unified</button>
+          <div className="segmented" role="group" aria-label="Diff layout" title={oneSided ? 'Added and deleted files are always unified' : undefined}>
+            <button aria-pressed={split && !oneSided} disabled={oneSided} onClick={() => pref('split', setSplit)(true)}>Split</button>
+            <button aria-pressed={!split || oneSided} disabled={oneSided} onClick={() => pref('split', setSplit)(false)}>Unified</button>
           </div>
           <label className="check"><input type="checkbox" checked={wrap} onChange={(e) => pref('wrap', setWrap)(e.target.checked)} />Wrap</label>
-          <label className="check check-viewed"><input type="checkbox" checked={isViewed(current)} onChange={() => toggleViewed(current)} />Viewed</label>
-          <button className="icon-button" disabled={idx <= 0} onClick={() => select(ordered[idx - 1])} aria-label="Previous file"><Icon name="chevronLeft" size={14} /></button>
-          <button className="icon-button" disabled={idx >= ordered.length - 1} onClick={() => select(ordered[idx + 1])} aria-label="Next file"><Icon name="chevronRight" size={14} /></button>
+          <label className="check check-viewed" title="Viewed (v)"><input type="checkbox" checked={isViewed(current)} onChange={() => toggleViewed(current)} aria-keyshortcuts="v" />Viewed</label>
+          <span className="file-nav">
+            <button className="icon-button" disabled={idx <= 0} onClick={() => select(ordered[idx - 1])} aria-label="Previous file" title="Previous file (k)" aria-keyshortcuts="k"><Icon name="chevronLeft" size={16} /></button>
+            <span className="file-index">{idx + 1}/{ordered.length}</span>
+            <button className="icon-button" disabled={idx >= ordered.length - 1} onClick={() => select(ordered[idx + 1])} aria-label="Next file" title="Next file (j)" aria-keyshortcuts="j"><Icon name="chevronRight" size={16} /></button>
+          </span>
         </div>
         <div className="diff-scroll" ref={diffRef}>
           <DiffPane key={current.item.path} change={current} repo={repoId} pr={prId} iteration={iteration} threads={byPath.get(current.item.path) ?? []}
-            drafts={drafts} me={me} theme={theme} split={split} wrap={wrap} readOnly={!!commit} />
+            drafts={drafts} me={me} theme={theme} split={split && !oneSided} wrap={wrap} readOnly={!!commit} />
         </div>
       </section>
     </div>
@@ -368,7 +393,7 @@ function SubmitDialog({ pr, drafts, threads, iteration, repoId, summary, setSumm
       )}
       <label className="review-summary">
         <span>Overall comment <span className="muted">(optional, Markdown, posted as a general PR comment)</span></span>
-        <textarea value={summary} onChange={(e) => setSummary(e.target.value)} placeholder="Summarize your review" />
+        <textarea value={summary} onChange={(e) => setSummary(e.target.value)} placeholder="Summarize your review…" />
       </label>
       <fieldset className="verdicts">
         <legend>Vote</legend>

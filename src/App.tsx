@@ -4,7 +4,7 @@ import { Inbox } from './Inbox.tsx';
 import { PrList } from './PrList.tsx';
 import { PrView } from './PrView.tsx';
 import { saved } from './state.ts';
-import { ErrorBox, Icon, Spinner, useAsync } from './ui.tsx';
+import { Avatar, ErrorBox, Icon, Spinner, useAsync } from './ui.tsx';
 
 export type Theme = 'light' | 'dark';
 type AppCtx = { me?: { id: string; name: string }; repos: Repo[]; favorites: Repo[]; theme: Theme };
@@ -41,10 +41,13 @@ export function App() {
     <Ctx.Provider value={{ repos: repos.data ?? [], favorites: (repos.data ?? []).filter((r) => favoriteIds.data?.includes(r.id)), theme, me: me.data && { id: me.data.id, name: me.data.providerDisplayName } }}>
       <div className="app">
         <header className="topbar">
-          <a className="brand" href="#/"><span className="brand-mark">R</span>Reviewer</a>
-          <a className="topbar-link" href="#/inbox" aria-current={route === 'inbox' ? 'page' : undefined}>Inbox</a>
+          <a className="brand" href="#/"><span className="brand-mark"><Icon name="gitPr" size={15} /></span>Reviewer</a>
+          <nav className="topbar-nav" aria-label="Main">
+            <a className="topbar-link" href="#/" aria-current={route !== 'inbox' ? 'page' : undefined}>Pull requests</a>
+            <a className="topbar-link" href="#/inbox" aria-current={route === 'inbox' ? 'page' : undefined}>Inbox</a>
+          </nav>
           <span className="topbar-spacer" />
-          {me.data && <span className="topbar-user">{me.data.providerDisplayName}</span>}
+          {me.data && <span className="topbar-user"><Avatar name={me.data.providerDisplayName} size={24} />{me.data.providerDisplayName}</span>}
           <button className="icon-button" onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')} aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} theme`}>
             <Icon name={theme === 'light' ? 'dark' : 'light'} />
           </button>

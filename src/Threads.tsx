@@ -4,7 +4,7 @@ import { isTextComment, THREAD_STATUSES, type Thread, type ThreadStatus } from '
 import { drafts as store, type Draft, type ReplyDraft, type StatusDraft, type ThreadDraft } from './drafts.ts';
 import { Avatar, Icon, Markdown, timeAgo } from './ui.tsx';
 
-export function Composer({ initial = '', placeholder = 'Leave a comment', submitLabel = 'Save draft', onSave, onCancel, autoFocus = true }: {
+export function Composer({ initial = '', placeholder = 'Leave a comment…', submitLabel = 'Save draft', onSave, onCancel, autoFocus = true }: {
   initial?: string; placeholder?: string; submitLabel?: string; onSave: (text: string) => void; onCancel?: () => void; autoFocus?: boolean;
 }) {
   const [text, setText] = useState(initial);
