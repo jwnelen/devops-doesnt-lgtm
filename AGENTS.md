@@ -1,4 +1,4 @@
-# devops-reviewer
+# devops-doesnt-lgtm
 
 ## Agent skills
 

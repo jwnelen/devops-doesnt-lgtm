@@ -41,7 +41,7 @@ export function App() {
     <Ctx.Provider value={{ repos: repos.data ?? [], favorites: (repos.data ?? []).filter((r) => favoriteIds.data?.includes(r.id)), theme, me: me.data && { id: me.data.id, name: me.data.providerDisplayName }, meError: me.error }}>
       <div className="app">
         <header className="topbar">
-          <a className="brand" href="#/"><span className="brand-mark"><Icon name="gitPr" size={15} /></span>Reviewer</a>
+          <a className="brand" href="#/"><span className="brand-mark"><Icon name="gitPr" size={15} /></span>DevOps PR Reviewer</a>
           <nav className="topbar-nav" aria-label="Main">
             <a className="topbar-link" href="#/" aria-current={route !== 'inbox' ? 'page' : undefined}>Pull requests</a>
             <a className="topbar-link" href="#/inbox" aria-current={route === 'inbox' ? 'page' : undefined}>Inbox</a>

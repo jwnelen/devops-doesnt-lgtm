@@ -1,5 +1,6 @@
 {
-  "name": "devops-reviewer",
+  "name": "devops-doesnt-lgtm",
+  "description": "A local, open-source PR reviewer for Azure DevOps. Bring your own PAT.",
   "private": true,
   "type": "module",
   "scripts": {

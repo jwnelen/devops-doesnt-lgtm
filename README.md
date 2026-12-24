@@ -1,12 +1,12 @@
-# devops-reviewer
+# DevOps doesn't LGTM
 
-### AI writes the code, you need to review it. DevOps isn't great, take devops-reviewer.
+### AI writes the code. You review it. Azure DevOps makes that unnecessarily difficult.
+
+A local, open-source PR reviewer for Azure DevOps. Bring your own PAT.
 
 Are you used to GitHub or GitLab, and are you now forced to use Azure DevOps? And you don't like it? Then this is for you.
 
-Now that AI writes all the code, reviewing it has become the hard part, and that needs a good review UI. Azure DevOps doesn't have one.
-
-A personal, local-only review UI for Azure DevOps pull requests. It works with any Azure DevOps organization. Everything you write (comments, replies, status changes) is a **draft** in your browser until you click **Submit review**, so the author gets nothing until you are done.
+It works with any Azure DevOps organization. Everything you write (comments, replies, status changes) is a **draft** until you click **Submit review**, so the author gets nothing until you are done.
 
 ## Features
 
