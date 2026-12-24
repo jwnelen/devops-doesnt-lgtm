@@ -7,13 +7,14 @@ import { navigate, useApp } from './App.tsx';
 import { DiffPane } from './DiffPane.tsx';
 import { drafts as store, isThreadDraft, publishOrder, threadBody, usePrDrafts, type Draft, type ReplyDraft, type ThreadDraft } from './drafts.ts';
 import { fileIconUrl } from './file-icons.ts';
+import { Commits } from './Commits.tsx';
 import { changeBadge, FileTree, LineCounts } from './FileTree.tsx';
 import { Composer, DraftComment, NewThreadDraft, ThreadCard } from './Threads.tsx';
 import { saved } from './state.ts';
 import { buildTree, flatten, foldersContaining } from './tree.ts';
 import { Avatar, ErrorBox, Icon, Markdown, Spinner, timeAgo, useAsync, VOTE_STYLE } from './ui.tsx';
 
-export function PrView({ repoId, prId, tab }: { repoId: string; prId: number; tab: 'overview' | 'files' }) {
+export function PrView({ repoId, prId, tab }: { repoId: string; prId: number; tab: 'overview' | 'commits' | 'files' }) {
   const { repos, me } = useApp();
   const repo = repos.find((r) => r.id === repoId);
   const drafts = usePrDrafts(repoId, prId);
@@ -23,9 +24,11 @@ export function PrView({ repoId, prId, tab }: { repoId: string; prId: number; ta
   const data = useAsync(async () => {
     const [pr, iterations] = await Promise.all([getPullRequest(repoId, prId), listIterations(repoId, prId)]);
     const it = iterations.at(-1)!;
-    const [changes, threads, commits] = await Promise.all([listChanges(repoId, prId, it.id), listThreads(repoId, prId, it.id), listPrCommits(repoId, prId)]);
-    return { pr, it, changes, commits, threads: threads.filter((t) => t.comments.some(isTextComment)) };
+    const [changes, threads] = await Promise.all([listChanges(repoId, prId, it.id), listThreads(repoId, prId, it.id)]);
+    return { pr, it, changes, threads: threads.filter((t) => t.comments.some(isTextComment)) };
   }, [repoId, prId]);
+  // Not part of the load above: the PR opens without waiting for its commits (only the Commits tab and the Files picker use them).
+  const commits = useAsync(() => listPrCommits(repoId, prId), [repoId, prId]);
   const d = data.data;
   const stats = useAsync(async () => (d ? getLineStats(repoId, d.it.commonRefCommit.commitId, d.it.sourceRefCommit.commitId, d.changes) : undefined), [d]);
   // Files can show one commit instead of the whole PR (#/pr/…/files?commit=<sha>).
@@ -63,6 +66,9 @@ export function PrView({ repoId, prId, tab }: { repoId: string; prId: number; ta
 
       <nav className="tabs" aria-label="Pull request sections">
         <a href={base} aria-current={tab === 'overview' ? 'page' : undefined}>Overview <span className="tab-count">{d.threads.filter((t) => !t.threadContext).length}</span></a>
+        <a href={`${base}/commits`} aria-current={tab === 'commits' ? 'page' : undefined}>
+          Commits {commits.data && <span className="tab-count">{commits.data.length}</span>}
+        </a>
         <a href={`${base}/files`} aria-current={tab === 'files' ? 'page' : undefined}>
           Files <span className="tab-count">{d.changes.length}</span>
           {stats.data && <LineCounts s={totals} />}
@@ -71,9 +77,10 @@ export function PrView({ repoId, prId, tab }: { repoId: string; prId: number; ta
 
       {tab === 'overview'
         ? <Overview pr={pr} threads={d.threads} drafts={drafts} repoId={repoId} me={me?.name ?? 'You'} iteration={d.it.id} />
+        : tab === 'commits' ? <Commits commits={commits} base={base} />
         : commit && commitData.error ? <main className="page"><ErrorBox error={commitData.error} /></main>
         : commit && !cd ? <main className="page"><Spinner label="Loading commit…" /></main>
-        : <Files key={commit ?? 'all'} commits={d.commits} commit={commit} changes={cd?.changes ?? d.changes} threads={cd ? [] : d.threads} drafts={cd ? [] : drafts}
+        : <Files key={commit ?? 'all'} commits={commits.data ?? []} commit={commit} changes={cd?.changes ?? d.changes} threads={cd ? [] : d.threads} drafts={cd ? [] : drafts}
             stats={cd ? commitStats.data : stats.data} repoId={repoId} prId={prId} iteration={d.it.id} me={me?.name ?? 'You'} />}
 
       {submitting && <SubmitDialog pr={pr} drafts={drafts} threads={d.threads} iteration={d.it.id} repoId={repoId} summary={summary} setSummary={setSummary}

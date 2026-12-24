@@ -8,6 +8,9 @@ import chevronDown from 'lucide-static/icons/chevron-down.svg';
 import chevronLeft from 'lucide-static/icons/chevron-left.svg';
 import chevronRight from 'lucide-static/icons/chevron-right.svg';
 import clock from 'lucide-static/icons/clock.svg';
+import code from 'lucide-static/icons/code.svg';
+import commit from 'lucide-static/icons/git-commit-horizontal.svg';
+import copy from 'lucide-static/icons/copy.svg';
 import close from 'lucide-static/icons/x.svg';
 import del from 'lucide-static/icons/trash-2.svg';
 import edit from 'lucide-static/icons/pencil.svg';
@@ -24,7 +27,7 @@ import dark from 'lucide-static/icons/moon.svg';
 import light from 'lucide-static/icons/sun.svg';
 import undo from 'lucide-static/icons/undo-2.svg';
 
-const ICONS = { arrowLeft, checkmark, chevronDown, chevronLeft, chevronRight, circleDot, clock, close, del, edit, file, folder, external, gitPr, message, send, search, star, dark, light, undo };
+const ICONS = { arrowLeft, checkmark, chevronDown, chevronLeft, chevronRight, circleDot, clock, close, code, commit, copy, del, edit, file, folder, external, gitPr, message, send, search, star, dark, light, undo };
 export type IconName = keyof typeof ICONS;
 
 /** Lucide SVGs used as a mask, so they take the current text color. */

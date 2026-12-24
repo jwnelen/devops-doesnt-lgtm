@@ -11,7 +11,8 @@ import { ErrorBox, Spinner } from './ui.tsx';
 const blobs = new Map<string, Promise<string>>(); // objectIds are content hashes, so caching forever is safe
 
 // Extensions shiki knows under another name.
-const LANG_ALIASES: Record<string, string> = { csproj: 'xml', props: 'xml', targets: 'xml', resx: 'xml', config: 'xml', nuspec: 'xml', Dockerfile: 'docker', cshtml: 'razor', tf: 'hcl', arb: 'json', ipynb: 'json' };
+const LANG_ALIASES: Record<string, string> = { csproj: 'xml', fsproj: 'xml', vbproj: 'xml', props: 'xml', targets: 'xml', resx: 'xml', config: 'xml', nuspec: 'xml', xaml: 'xml', csx: 'csharp',
+  psm1: 'powershell', psd1: 'powershell', Dockerfile: 'docker', cshtml: 'razor', arb: 'json', ipynb: 'json', R: 'r' };
 const langOf = (path: string) => { const l = getLang(path.split('/').pop()!); return LANG_ALIASES[l] ?? l; };
 const isBinary = (s: string) => s.slice(0, 8000).includes('\u0000');
 const isData = (path: string) => /\.(csv|parquet)$/i.test(path); // data files can be huge and are not reviewed, so never fetched

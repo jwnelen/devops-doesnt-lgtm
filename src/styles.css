@@ -301,6 +301,15 @@ body.resizing { cursor: col-resize; user-select: none; }
 .files-side-head { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-xs); padding: var(--s-sm); border-bottom: 1px solid var(--border); }
 .files-side-head select { width: 100%; text-overflow: ellipsis; } /* a long commit message must not widen the sidebar */
 .commit-note { font-size: var(--fs-xs); }
+
+/* Commits tab: one box per day on a timeline, like GitHub. */
+.commit-day { position: relative; padding-left: var(--s-xl); }
+.commit-day::before { content: ''; position: absolute; left: 7px; top: 28px; bottom: 0; width: 2px; background: var(--border); }
+.commit-day + .commit-day { margin-top: var(--s-lg); }
+.commit-day-head { display: flex; align-items: center; gap: var(--s-xs); margin: 0 0 var(--s-sm) calc(-1 * var(--s-xl)); font-size: var(--fs-md); font-weight: 400; color: var(--text-muted); }
+.commit-title { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.commit-actions { display: flex; align-items: center; gap: var(--s-3xs); flex: none; align-self: center; }
+.commit-sha { background: none; color: var(--text-muted); font-size: var(--fs-sm); margin-right: var(--s-2xs); }
 .viewed-progress { display: flex; align-items: center; gap: var(--s-xs); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
 .progress { flex: 1; height: 4px; background: var(--surface-tint); border-radius: var(--r-full); overflow: hidden; }
 .progress span { display: block; height: 100%; background: var(--tone-success); border-radius: inherit; transition: width 0.3s var(--ease); }

@@ -27,10 +27,19 @@ export function anchorOf(x: Thread | ThreadDraft): { side: Side; line: number } 
   return right ? { side: 'right', line: right } : left ? { side: 'left', line: left } : undefined;
 }
 
-function useHighlighter() {
-  const [hl, setHl] = useState<DiffHighlighter>();
-  useEffect(() => { (highlighter ??= getDiffViewHighlighter()).then(setHl); }, []);
-  return hl;
+/** The adapter preloads ~35 languages; any other grammar shiki has (YAML, PowerShell, Razor…) is fetched the first time a file needs it. */
+function useHighlighter(lang: string) {
+  const [ready, setReady] = useState<{ hl: DiffHighlighter; lang: string }>();
+  useEffect(() => {
+    let live = true;
+    (highlighter ??= getDiffViewHighlighter()).then(async (hl) => {
+      const engine = hl.getHighlighterEngine()!;
+      if (!engine.getLoadedLanguages().includes(lang)) await engine.loadLanguage(lang as never).catch(() => {}); // unknown to shiki: plain text
+      if (live) setReady({ hl, lang });
+    });
+    return () => { live = false; };
+  }, [lang]);
+  return ready?.lang === lang ? ready.hl : undefined;
 }
 
 /** One highlighted diff with inline comments; used for whole files and for single notebook cells. */
@@ -39,7 +48,7 @@ export function CodeDiff({ oldText, newText, name, lang, items, onAdd, renderIte
   oldText: string; newText: string; name: string; lang: string; items: SideItems; onAdd?: (side: Side, line: number, text: string) => void;
   renderItems: (data: LineItems) => ReactNode; theme: Theme; split: boolean; wrap: boolean; expandAll?: boolean; suggest?: boolean;
 }) {
-  const hl = useHighlighter();
+  const hl = useHighlighter(lang);
   const diffFile = useMemo(() => {
     const f = generateDiffFile(name, oldText, name, newText, lang, lang);
     f.initTheme(theme);

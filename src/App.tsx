@@ -55,7 +55,7 @@ export function App() {
         <SaveError />
         {repos.error ? <main className="page"><ErrorBox error={repos.error} /></main>
           : repos.loading && !repos.data ? <main className="page"><Spinner /></main>
-          : route === 'pr' && repoId && prId ? <PrView key={`${repoId}/${prId}`} repoId={repoId} prId={Number(prId)} tab={tab === 'files' ? 'files' : 'overview'} />
+          : route === 'pr' && repoId && prId ? <PrView key={`${repoId}/${prId}`} repoId={repoId} prId={Number(prId)} tab={tab === 'files' || tab === 'commits' ? tab : 'overview'} />
           : route === 'inbox' ? <Inbox />
           : <PrList />}
       </div>
