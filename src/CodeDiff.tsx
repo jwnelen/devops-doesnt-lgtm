@@ -34,9 +34,10 @@ function useHighlighter() {
 }
 
 /** One highlighted diff with inline comments; used for whole files and for single notebook cells. */
-export function CodeDiff({ oldText, newText, name, lang, items, onAdd, renderItems, theme, split, wrap, expandAll }: {
+/** `suggest` offers suggested changes on new-side lines; only when those lines are the real file's (not notebook cells). */
+export function CodeDiff({ oldText, newText, name, lang, items, onAdd, renderItems, theme, split, wrap, expandAll, suggest }: {
   oldText: string; newText: string; name: string; lang: string; items: SideItems; onAdd?: (side: Side, line: number, text: string) => void;
-  renderItems: (data: LineItems) => ReactNode; theme: Theme; split: boolean; wrap: boolean; expandAll?: boolean;
+  renderItems: (data: LineItems) => ReactNode; theme: Theme; split: boolean; wrap: boolean; expandAll?: boolean; suggest?: boolean;
 }) {
   const hl = useHighlighter();
   const diffFile = useMemo(() => {
@@ -70,7 +71,7 @@ export function CodeDiff({ oldText, newText, name, lang, items, onAdd, renderIte
       renderExtendLine={({ data }) => data && renderItems(data)}
       renderWidgetLine={({ side, lineNumber, onClose }) => (
         <div className="inline-comments">
-          <Composer onCancel={onClose} onSave={(text) => { onAdd?.(side === SplitSide.old ? 'left' : 'right', lineNumber, text); onClose(); }} />
+          <Composer suggestion={suggest && side === SplitSide.new ? newText.split('\n')[lineNumber - 1] : undefined} onCancel={onClose} onSave={(text) => { onAdd?.(side === SplitSide.old ? 'left' : 'right', lineNumber, text); onClose(); }} />
         </div>
       )}
     />

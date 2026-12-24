@@ -5,6 +5,7 @@ let state: State = {};
 let pending = Promise.resolve();
 let inFlight = 0;
 let error: string | null = null;
+const dirty = new Set<string>(); // keys changed here but not yet on disk
 const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((l) => l());
 
@@ -42,13 +43,20 @@ async function put(key: string, value: unknown) {
 
 export const saved = {
   get: <T>(key: string) => state[key] as T | undefined,
-  /** Updates at once; writes go out one at a time in order, each with the key's latest value, so the file ends up current. */
+  /** Updates at once; writes go out one at a time in order, each with the key's latest value, so the file ends up current.
+   * Every unsaved key goes out, not only this one, so a save that failed earlier is retried and the error stays until it lands. */
   set(key: string, value: unknown) {
     state = { ...state, [key]: value };
+    dirty.add(key);
     notify();
     inFlight++;
     pending = pending
-      .then(() => put(key, state[key]))
+      .then(async () => {
+        for (const k of [...dirty]) {
+          dirty.delete(k); // before the put, so a change made during it is written by the next save
+          try { await put(k, state[k]); } catch (e) { dirty.add(k); throw e; }
+        }
+      })
       .then(() => { if (error) { error = null; notify(); } })
       .catch((e) => { error = `Could not save to disk: ${e.message ?? e}. Keep this tab open until the server runs again.`; notify(); })
       .finally(() => { inFlight--; });

@@ -4,8 +4,9 @@ import { isTextComment, THREAD_STATUSES, type Thread, type ThreadStatus } from '
 import { drafts as store, type Draft, type ReplyDraft, type StatusDraft, type ThreadDraft } from './drafts.ts';
 import { Avatar, Icon, Markdown, timeAgo } from './ui.tsx';
 
-export function Composer({ initial = '', placeholder = 'Leave a comment…', submitLabel = 'Save draft', onSave, onCancel, autoFocus = true }: {
-  initial?: string; placeholder?: string; submitLabel?: string; onSave: (text: string) => void; onCancel?: () => void; autoFocus?: boolean;
+/** `suggestion` is the current text of the commented line; when given, the composer offers a suggested change Azure DevOps can apply. */
+export function Composer({ initial = '', placeholder = 'Leave a comment…', submitLabel = 'Save draft', onSave, onCancel, autoFocus = true, suggestion }: {
+  initial?: string; placeholder?: string; submitLabel?: string; onSave: (text: string) => void; onCancel?: () => void; autoFocus?: boolean; suggestion?: string;
 }) {
   const [text, setText] = useState(initial);
   const [preview, setPreview] = useState(false);
@@ -19,6 +20,7 @@ export function Composer({ initial = '', placeholder = 'Leave a comment…', sub
       <div className="composer-tabs" role="tablist">
         <button role="tab" aria-selected={!preview} onClick={() => setPreview(false)}>Write</button>
         <button role="tab" aria-selected={preview} onClick={() => setPreview(true)}>Preview</button>
+        {suggestion !== undefined && <button className="composer-suggest" onClick={() => { setText((t) => `${t ? `${t}\n\n` : ''}\`\`\`suggestion\n${suggestion}\n\`\`\``); setPreview(false); }}>Suggest change</button>}
       </div>
       {preview ? <div className="composer-preview"><Markdown text={text || '_Nothing to preview_'} /></div>
         : <textarea autoFocus={autoFocus} value={text} placeholder={placeholder} onChange={(e) => setText(e.target.value)} onKeyDown={onKey} aria-label={placeholder} />}

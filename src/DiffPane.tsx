@@ -94,7 +94,7 @@ export function DiffPane({ change, repo, pr, iteration, threads, drafts, me, the
       {notebook && view === 'rendered'
         ? <NotebookDiff old={notebook.old} new={notebook.new} threads={threads.filter(anchorOf)} drafts={fileDrafts.filter(anchorOf)} addDraft={readOnly ? undefined : addDraft} renderItems={renderItems} theme={theme} split={split} wrap={wrap} />
         : <CodeDiff oldText={content.old} newText={content.new} name={path.split('/').pop()!} lang={langOf(path)} items={items} onAdd={readOnly ? undefined : addDraft}
-            renderItems={renderItems} theme={theme} split={split} wrap={wrap} />}
+            renderItems={renderItems} theme={theme} split={split} wrap={wrap} suggest />}
     </>
   );
 }
