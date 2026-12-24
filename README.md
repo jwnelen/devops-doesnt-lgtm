@@ -11,6 +11,7 @@ A personal, local-only review UI for Azure DevOps pull requests. It works with a
 ## Features
 
 - **PR list**: PRs per repository or across all repos, colored by what they need, with filters, reviewer votes and your draft count.
+- **Stacked PRs**: a PR that targets another open PR's branch is marked as stacked on it, and the PR underneath shows what sits on top, so you know which to merge first.
 - **Inbox**: votes, comments and replies others left on your open PRs, with *Read* and *Done* marks.
 - **File tree**: resizable tree with change types, +/− lines, comment counts, a filter and *Viewed* checkboxes that reset when a file changes.
 - **Favorites**: the repos you starred in Azure DevOps come first, as one-click chips.
