@@ -1,5 +1,5 @@
-import { useState, type CSSProperties } from 'react';
-import { branch, countComments, listProjectPullRequests, listPullRequests, type PullRequest } from './ado.ts';
+import { useMemo, useState, type CSSProperties } from 'react';
+import { branch, countComments, listProjectPullRequests, listPullRequests, stackLinks, type PullRequest } from './ado.ts';
 import { useApp } from './App.tsx';
 import { usePrDrafts } from './drafts.ts';
 import { Avatar, ErrorBox, hueOf, Icon, Spinner, timeAgo, useAsync, VOTE_STYLE } from './ui.tsx';
@@ -25,6 +25,8 @@ export function PrList() {
   const searched = (prs.data ?? []).filter((p) =>
     `!${p.pullRequestId} ${p.title} ${p.createdBy.displayName} ${p.labels?.map((l) => l.name).join(' ')}`.toLowerCase().includes(query.toLowerCase()));
   const visible = searched.filter((p) => matches(filter, p));
+  // From every open PR, not the filtered ones, so a stack shows even when its other PRs are hidden.
+  const stacks = useMemo(() => stackLinks(prs.data ?? []), [prs.data]);
 
   return (
     <main className="page">
@@ -68,7 +70,7 @@ export function PrList() {
             {prs.error ? <ErrorBox error={prs.error} />
               : prs.loading ? <Spinner />
               : !visible.length ? <div className="pr-box-empty"><strong>No pull requests here</strong>{query ? 'Nothing matches that filter. Clear it, or try another tab.' : 'Try another tab or repository.'}</div>
-              : <ul className="pr-list">{visible.map((p) => <PrRow key={p.pullRequestId} pr={p} repoId={p.repository.id} repoName={repoId === ALL ? p.repository.name : undefined} />)}</ul>}
+              : <ul className="pr-list">{visible.map((p) => <PrRow key={p.pullRequestId} pr={p} stack={stacks.get(p.pullRequestId)} repoId={p.repository.id} repoName={repoId === ALL ? p.repository.name : undefined} />)}</ul>}
           </section>
         </>
       )}
@@ -97,7 +99,9 @@ const Label = ({ name }: { name: string }) => (
   <span className="label" style={{ '--label': `var(--hue-${hueOf(name)})` } as CSSProperties}>{name}</span>
 );
 
-export function PrRow({ pr, repoId, repoName }: { pr: PullRequest; repoId: string; repoName?: string }) {
+type Stack = ReturnType<typeof stackLinks> extends Map<number, infer S> ? S : never;
+
+export function PrRow({ pr, stack, repoId, repoName }: { pr: PullRequest; stack?: Stack; repoId: string; repoName?: string }) {
   const { me } = useApp();
   const drafts = usePrDrafts(repoId, pr.pullRequestId);
   // shortcut: one threads call per row (220 for Backend), fine locally; fetch only rows in view if ADO starts throttling.
@@ -114,6 +118,7 @@ export function PrRow({ pr, repoId, repoName }: { pr: PullRequest; repoId: strin
             <span className="pr-title">{pr.title}</span>
             {pr.isDraft && <span className="pill pill-draft">Draft</span>}
             {pr.labels?.filter((l) => l.active).map((l) => <Label key={l.name} name={l.name} />)}
+            {stack && <StackPill stack={stack} />}
             {myVote === 0 && <span className="pill pill-mine">Your review requested</span>}
             {drafts.length > 0 && <span className="pill pill-warning"><Icon name="edit" size={11} />{drafts.length} draft{drafts.length > 1 ? 's' : ''}</span>}
           </span>
@@ -149,4 +154,16 @@ export function PrRow({ pr, repoId, repoName }: { pr: PullRequest; repoId: strin
       </a>
     </li>
   );
+}
+
+const ids = (prs: PullRequest[]) => prs.map((p) => `!${p.pullRequestId}`).join(', ');
+
+/** Information only: says where this PR sits in an inferred stack. */
+function StackPill({ stack: { below, above } }: { stack: Stack }) {
+  const text = [below ? `Stacked on !${below.pullRequestId}` : 'Stack base', above.length > 0 && `${ids(above)} on top`].filter(Boolean).join(' · ');
+  const title = [
+    below && `Targets ${branch(below.sourceRefName)}, the source branch of !${below.pullRequestId} "${below.title}". Merge that one first.`,
+    above.length > 0 && `${ids(above)} target${above.length > 1 ? '' : 's'} this PR's branch.`,
+  ].filter(Boolean).join(' ');
+  return <span className="pill pill-neutral" title={title}><Icon name="layers" size={11} />{text}</span>;
 }

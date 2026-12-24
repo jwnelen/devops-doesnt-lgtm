@@ -17,6 +17,7 @@ import edit from 'lucide-static/icons/pencil.svg';
 import file from 'lucide-static/icons/file.svg';
 import folder from 'lucide-static/icons/folder.svg';
 import gitPr from 'lucide-static/icons/git-pull-request.svg';
+import layers from 'lucide-static/icons/layers.svg';
 import circleDot from 'lucide-static/icons/circle-dot.svg';
 import star from 'lucide-static/icons/star.svg';
 import external from 'lucide-static/icons/external-link.svg';
@@ -27,7 +28,7 @@ import dark from 'lucide-static/icons/moon.svg';
 import light from 'lucide-static/icons/sun.svg';
 import undo from 'lucide-static/icons/undo-2.svg';
 
-const ICONS = { arrowLeft, checkmark, chevronDown, chevronLeft, chevronRight, circleDot, clock, close, code, commit, copy, del, edit, file, folder, external, gitPr, message, send, search, star, dark, light, undo };
+const ICONS = { layers, arrowLeft, checkmark, chevronDown, chevronLeft, chevronRight, circleDot, clock, close, code, commit, copy, del, edit, file, folder, external, gitPr, message, send, search, star, dark, light, undo };
 export type IconName = keyof typeof ICONS;
 
 /** Lucide SVGs used as a mask, so they take the current text color. */
