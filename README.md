@@ -1,6 +1,6 @@
 # devops-reviewer
 
-### AI writes the code, you need to review it. DevOps sucks, take devops-reviewer.
+### AI writes the code, you need to review it. DevOps isn't great, take devops-reviewer.
 
 Are you used to GitHub or GitLab, and are you now forced to use Azure DevOps? And you don't like it? Then this is for you.
 
