@@ -3,7 +3,7 @@
 import manifest from 'material-icon-theme/dist/material-icons.json';
 
 type Map = Record<string, string>;
-const urlOf = (icon: string) => `/icons/${(manifest.iconDefinitions as Record<string, { iconPath: string }>)[icon]?.iconPath.split('/').pop() ?? `${icon}.svg`}`;
+const urlOf = (icon: string) => `/${(manifest.iconDefinitions as Record<string, { iconPath: string }>)[icon]?.iconPath.split('/').pop() ?? `${icon}.svg`}`;
 
 export function fileIconUrl(path: string) {
   const name = path.split('/').pop()!.toLowerCase();
