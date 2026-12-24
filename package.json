@@ -9,6 +9,7 @@
     "test": "node --test src/*.test.ts"
   },
   "dependencies": {
+    "@fontsource-variable/instrument-sans": "^5.3.1",
     "@git-diff-view/file": "^0.1.8",
     "@git-diff-view/react": "^0.1.8",
     "@git-diff-view/shiki": "^0.1.8",
@@ -27,5 +28,5 @@
     "typescript": "^7.1.2",
     "vite": "^8.4.5"
   },
-  "version": "0.2.0"
+  "version": "0.3.0"
 }

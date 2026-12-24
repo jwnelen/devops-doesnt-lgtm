@@ -13,6 +13,9 @@ import del from 'lucide-static/icons/trash-2.svg';
 import edit from 'lucide-static/icons/pencil.svg';
 import file from 'lucide-static/icons/file.svg';
 import folder from 'lucide-static/icons/folder.svg';
+import gitPr from 'lucide-static/icons/git-pull-request.svg';
+import circleDot from 'lucide-static/icons/circle-dot.svg';
+import star from 'lucide-static/icons/star.svg';
 import external from 'lucide-static/icons/external-link.svg';
 import message from 'lucide-static/icons/message-square.svg';
 import send from 'lucide-static/icons/send.svg';
@@ -21,7 +24,7 @@ import dark from 'lucide-static/icons/moon.svg';
 import light from 'lucide-static/icons/sun.svg';
 import undo from 'lucide-static/icons/undo-2.svg';
 
-const ICONS = { arrowLeft, checkmark, chevronDown, chevronLeft, chevronRight, clock, close, del, edit, file, folder, external, message, send, search, dark, light, undo };
+const ICONS = { arrowLeft, checkmark, chevronDown, chevronLeft, chevronRight, circleDot, clock, close, del, edit, file, folder, external, gitPr, message, send, search, star, dark, light, undo };
 export type IconName = keyof typeof ICONS;
 
 /** Lucide SVGs used as a mask, so they take the current text color. */
@@ -51,8 +54,8 @@ DOMPurify.addHook('afterSanitizeAttributes', (n) => {
   if (n.tagName === 'A') { n.setAttribute('target', '_blank'); n.setAttribute('rel', 'noopener noreferrer'); }
 });
 /** Comments and descriptions are written by others: always sanitized. */
-export const Markdown = ({ text }: { text?: string }) => (
-  <div className="markdown" dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(marked.parse(text ?? '', { async: false, gfm: true, breaks: true })) }} />
+export const Markdown = ({ text, html }: { text?: string; html?: boolean }) => (
+  <div className="markdown" dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(html ? text ?? '' : marked.parse(text ?? '', { async: false, gfm: true, breaks: true })) }} />
 );
 
 export type Async<T> = { data?: T; error?: string; loading: boolean; reload: () => void };

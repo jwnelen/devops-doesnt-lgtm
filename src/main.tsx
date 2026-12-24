@@ -1,4 +1,5 @@
 import '@git-diff-view/react/styles/diff-view-pure.css';
+import '@fontsource-variable/instrument-sans/wght.css';
 import './styles.css';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.tsx';

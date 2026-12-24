@@ -26,8 +26,8 @@ const ALLOWED = [
   ['POST', new RegExp(`${REPO}/FileDiffs$`, 'i')], // read-only: line stats
 ];
 const LOCAL = ['localhost', '127.0.0.1', '[::1]'];
-// These exist only at organization level: who am I, and my favorites.
-const ORG_LEVEL = ['/_apis/connectionData', '/_apis/Favorite/Favorites'];
+// Called at organization level: who am I, my favorites, and work items (which can be in any project).
+const ORG_LEVEL = ['/_apis/connectionData', '/_apis/Favorite/Favorites', '/_apis/wit/workitems'];
 
 export function isAllowed(method, path) {
   return method === 'GET' || ALLOWED.some(([m, re]) => m === method && re.test(path));
