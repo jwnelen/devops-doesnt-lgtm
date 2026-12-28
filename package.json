@@ -1,6 +1,6 @@
 {
   "name": "devops-doesnt-lgtm",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Review Azure DevOps pull requests like on GitHub: comments stay drafts until you submit your review. Runs locally.",
   "keywords": [
     "azure-devops",
