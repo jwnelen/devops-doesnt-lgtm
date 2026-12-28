@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { buildTree, flatten, folderPaths, foldersContaining } from './tree.ts';
-import { fileDiffParam, lineSpan, proxiedImage, stackLinks, type PullRequest, type Thread } from './ado.ts';
+import { fileDiffParam, lineSpan, proxiedImage, stackLinks, toggleRange, type PullRequest, type Thread } from './ado.ts';
 import { isAllowed } from '../server/proxy.mjs';
 
 // drafts.ts touches localStorage on import.
@@ -291,4 +291,14 @@ test('Azure DevOps image attachments load through the proxy; other images do not
   assert.equal(proxiedImage('https://dev.azure.com/org/6e87-guid/_apis/git/repositories/r/pullRequests/5/attachments/a.png'), '/ado/_apis/git/repositories/r/pullRequests/5/attachments/a.png');
   assert.equal(proxiedImage('https://org.visualstudio.com/DefaultCollection/Proj/_apis/wit/attachments/1?fileName=x.png'), '/ado/_apis/wit/attachments/1?fileName=x.png');
   assert.equal(proxiedImage('https://example.com/org/proj/_apis/x.png'), 'https://example.com/org/proj/_apis/x.png');
+});
+
+test('ticking commits keeps one unbroken run', () => {
+  assert.deepEqual(toggleRange(undefined, 2), [2, 2]);
+  assert.deepEqual(toggleRange([2, 2], 5), [2, 5]); // the commits in between come along
+  assert.deepEqual(toggleRange([2, 5], 0), [0, 5]);
+  assert.deepEqual(toggleRange([2, 5], 5), [2, 4]);
+  assert.deepEqual(toggleRange([2, 5], 2), [3, 5]);
+  assert.deepEqual(toggleRange([2, 5], 3), [2, 2]);
+  assert.equal(toggleRange([2, 2], 2), undefined);
 });

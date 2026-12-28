@@ -7,7 +7,7 @@ import { navigate, useApp } from './App.tsx';
 import { DiffPane } from './DiffPane.tsx';
 import { drafts as store, isThreadDraft, publishOrder, threadBody, usePrDrafts, type Draft, type ReplyDraft, type StatusDraft, type ThreadDraft } from './drafts.ts';
 import { fileIconUrl } from './file-icons.ts';
-import { Commits } from './Commits.tsx';
+import { CommitRange, Commits } from './Commits.tsx';
 import { changeBadge, FileTree, LineCounts } from './FileTree.tsx';
 import { Composer, DraftComment, lineOf, NewThreadDraft, ThreadCard } from './Threads.tsx';
 import { saved } from './state.ts';
@@ -31,10 +31,13 @@ export function PrView({ repoId, prId, tab }: { repoId: string; prId: number; ta
   const commits = useAsync(() => listPrCommits(repoId, prId), [repoId, prId]);
   const d = data.data;
   const stats = useAsync(async () => (d ? getLineStats(repoId, d.it.commonRefCommit.commitId, d.it.sourceRefCommit.commitId, d.changes) : undefined), [d]);
-  // Files can show one commit instead of the whole PR (#/pr/…/files?commit=<sha>).
-  const commit = tab === 'files' ? new URLSearchParams(location.hash.split('?')[1]).get('commit') ?? undefined : undefined;
-  const commitData = useAsync(async () => (commit ? { commit, ...(await getCommitChanges(repoId, commit)) } : undefined), [repoId, commit]);
-  const cd = commitData.data?.commit === commit ? commitData.data : undefined; // never a previous commit's files while the next loads
+  // Files can show one commit or a run of them instead of the whole PR (#/pr/…/files?commit=<newest sha>&from=<oldest sha>).
+  const query = new URLSearchParams(location.hash.split('?')[1]);
+  const commit = tab === 'files' ? query.get('commit') ?? undefined : undefined;
+  const from = commit && (query.get('from') ?? commit);
+  const range = commit && `${from}..${commit}`;
+  const commitData = useAsync(async () => (commit ? { range, commit, ...(await getCommitChanges(repoId, commit, from)) } : undefined), [repoId, range]);
+  const cd = commitData.data?.range === range ? commitData.data : undefined; // never a previous selection's files while the next loads
   const commitStats = useAsync(async () => (cd ? getLineStats(repoId, cd.parent, cd.commit, cd.changes) : undefined), [cd]);
 
   if (data.error) return <main className="page"><ErrorBox error={data.error} /></main>;
@@ -79,8 +82,8 @@ export function PrView({ repoId, prId, tab }: { repoId: string; prId: number; ta
         ? <Overview pr={pr} threads={d.threads} drafts={drafts} repoId={repoId} me={me?.name ?? 'You'} iteration={d.it.id} />
         : tab === 'commits' ? <Commits commits={commits} base={base} />
         : commit && commitData.error ? <main className="page"><ErrorBox error={commitData.error} /></main>
-        : commit && !cd ? <main className="page"><Spinner label="Loading commit…" /></main>
-        : <Files key={commit ?? 'all'} commits={commits.data ?? []} commit={commit} changes={cd?.changes ?? d.changes} threads={cd ? [] : d.threads} drafts={cd ? [] : drafts}
+        : commit && !cd ? <main className="page"><Spinner label={from === commit ? 'Loading commit…' : 'Loading commits…'} /></main>
+        : <Files key={range || 'all'} commits={commits.data ?? []} commit={commit} from={from || undefined} changes={cd?.changes ?? d.changes} threads={cd ? [] : d.threads} drafts={cd ? [] : drafts}
             stats={cd ? commitStats.data : stats.data} repoId={repoId} prId={prId} iteration={d.it.id} me={me?.name ?? 'You'} />}
 
       {submitting && <SubmitDialog pr={pr} drafts={drafts} threads={d.threads} iteration={d.it.id} repoId={repoId} summary={summary} setSummary={setSummary}
@@ -174,15 +177,15 @@ const WORK_ITEM_FIELDS = [
   ['Acceptance criteria', 'Microsoft.VSTS.Common.AcceptanceCriteria'],
 ] as const;
 
-function Files({ commits, commit, changes, threads, drafts, stats, repoId, prId, iteration, me }: {
-  commits: PrCommit[]; commit?: string; changes: Change[]; threads: Thread[]; drafts: Draft[]; stats?: Map<string, { added: number; deleted: number }>; repoId: string; prId: number; iteration: number; me: string;
+function Files({ commits, commit, from, changes, threads, drafts, stats, repoId, prId, iteration, me }: {
+  commits: PrCommit[]; commit?: string; from?: string; changes: Change[]; threads: Thread[]; drafts: Draft[]; stats?: Map<string, { added: number; deleted: number }>; repoId: string; prId: number; iteration: number; me: string;
 }) {
   const { theme } = useApp();
   const [query, setQuery] = useState('');
   const [split, setSplit] = useState(() => localStorage.getItem('split') !== 'false');
   const [wrap, setWrap] = useState(() => localStorage.getItem('wrap') === 'true');
   const [sideWidth, setSideWidth] = useState(() => Number(localStorage.getItem('sidebarWidth')) || DEFAULT_SIDEBAR);
-  const viewedKey = `viewed:${repoId}:${prId}${commit ? `:${commit}` : ''}`; // viewing one commit is not viewing the PR's change
+  const viewedKey = `viewed:${repoId}:${prId}${commit ? `:${from === commit ? '' : `${from}..`}${commit}` : ''}`; // viewing commits is not viewing the PR's change
   // Viewed remembers the file version, so a file changed by a new push shows up as unviewed again (like GitHub).
   // Read from the shared store, not a copy, so marks made in another tab are kept.
   const viewedMap = useSyncExternalStore(saved.subscribe, () => saved.get<Record<string, string>>(viewedKey) ?? NO_VIEWED);
@@ -208,11 +211,11 @@ function Files({ commits, commit, changes, threads, drafts, stats, repoId, prId,
   const ordered = useMemo(() => flatten(buildTree(changes, (c) => c.item.path)), [changes]);
   // The open file lives in the URL (#/pr/…/files?file=/path), so reloads and bookmarks keep it.
   const [selected, setSelected] = useState(() => new URLSearchParams(location.hash.split('?')[1]).get('file') ?? ordered[0]?.item.path);
-  const url = (commit: string | undefined, file: string | undefined) =>
-    `#/pr/${repoId}/${prId}/files?${new URLSearchParams([...(commit ? [['commit', commit]] : []), ...(file ? [['file', file]] : [])])}`;
+  const url = (commit: string | undefined, from: string | undefined, file: string | undefined) =>
+    `#/pr/${repoId}/${prId}/files?${new URLSearchParams([...(commit ? [['commit', commit]] : []), ...(from && from !== commit ? [['from', from]] : []), ...(file ? [['file', file]] : [])])}`;
   const select = (c: Change) => {
     setSelected(c.item.path);
-    history.replaceState(null, '', url(commit, c.item.path));
+    history.replaceState(null, '', url(commit, from, c.item.path));
   };
   const current = changes.find((c) => c.item.path === selected) ?? ordered[0];
   const idx = ordered.indexOf(current);
@@ -225,7 +228,7 @@ function Files({ commits, commit, changes, threads, drafts, stats, repoId, prId,
   const onKey = useRef<(e: KeyboardEvent) => void>(undefined);
   onKey.current = (e) => {
     const typing = e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable]');
-    if (e.metaKey || e.ctrlKey || e.altKey || typing || document.querySelector('dialog[open]')) return;
+    if (e.metaKey || e.ctrlKey || e.altKey || typing || document.querySelector('dialog[open], :popover-open')) return;
     if (e.key === 'j' && idx < ordered.length - 1) select(ordered[idx + 1]);
     else if (e.key === 'k' && idx > 0) select(ordered[idx - 1]);
     else if (e.key === 'v' && current) toggleViewed(current);
@@ -249,15 +252,8 @@ function Files({ commits, commit, changes, threads, drafts, stats, repoId, prId,
   }, [byPath, drafts]);
   const viewedCount = changes.filter(isViewed).length;
 
-  const picker = (
-    <select aria-label="Changes to show" value={commit ?? ''} onChange={(e) => navigate(url(e.target.value || undefined, current?.item.path))}>
-      <option value="">All changes</option>
-      {commits.map((c) => (
-        <option key={c.commitId} value={c.commitId}>{c.comment.split('\n')[0]} · {c.author.name}, {timeAgo(c.author.date)} · {c.commitId.slice(0, 7)}</option>
-      ))}
-    </select>
-  );
-  if (!current) return <div className="empty">{commits.length > 0 && picker}{commit ? 'This commit' : 'This pull request'} has no file changes.</div>;
+  const picker = <CommitRange commits={commits} commit={commit} from={from} onPick={(newest, oldest) => navigate(url(newest, oldest, current?.item.path))} />;
+  if (!current) return <div className="empty">{commits.length > 0 && picker}{!commit ? 'This pull request has' : from === commit ? 'This commit has' : 'These commits have'} no file changes.</div>;
   const [, letter, tone] = changeBadge(current.changeType);
   const oneSided = /add|delete/.test(current.changeType); // a split view of an added or deleted file is half empty
   const pref = (key: string, set: (v: boolean) => void) => (v: boolean) => { set(v); localStorage.setItem(key, String(v)); };
@@ -267,7 +263,7 @@ function Files({ commits, commit, changes, threads, drafts, stats, repoId, prId,
       <aside className="files-side">
         <div className="files-side-head">
           {commits.length > 0 && picker}
-          {commit && <span className="commit-note muted">One commit, read-only. Comment under All changes.</span>}
+          {commit && <span className="commit-note muted">{from === commit ? 'One commit' : 'These commits only'}, read-only. Comment under All changes.</span>}
           <label className="search">
             <Icon name="search" />
             <input placeholder="Filter files…" autoComplete="off" spellCheck={false} value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Filter files" />

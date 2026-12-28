@@ -119,14 +119,13 @@ const files = (changes: Change[]) => changes.filter((c) => !c.item.isFolder)
 export const listPrCommits = async (repo: string, pr: number) =>
   (await json<{ value: PrCommit[] }>(`${prPath(repo, pr)}/commits?$top=500&${API}`)).value;
 
-/** What one commit changed against its first parent. These have no changeTrackingId: commits are read-only here. */
-export async function getCommitChanges(repo: string, commit: string) {
-  const [c, res] = await Promise.all([
-    json<{ parents: string[] }>(`${repoPath(repo)}/commits/${commit}?${API}`),
-    // shortcut: one page of up to 2000 files, like listChanges.
-    json<{ changes: Change[] }>(`${repoPath(repo)}/commits/${commit}/changes?top=2000&${API}`),
-  ]);
-  return { parent: c.parents[0], changes: files(res.changes) };
+/** What the commits oldest..newest changed together, against oldest's first parent. These have no changeTrackingId: commits are read-only here. */
+export async function getCommitChanges(repo: string, newest: string, oldest = newest) {
+  const parent = (await json<{ parents: string[] }>(`${repoPath(repo)}/commits/${oldest}?${API}`)).parents[0];
+  // shortcut: one page of up to 2000 files, like listChanges.
+  const res = await json<{ changes: Change[] }>(`${repoPath(repo)}/diffs/commits?baseVersion=${parent}&baseVersionType=commit`
+    + `&targetVersion=${newest}&targetVersionType=commit&diffCommonCommit=false&$top=2000&${API}`);
+  return { parent, changes: files(res.changes) };
 }
 
 /** Threads with positions tracked to the given iteration, so they line up with the diff we show. */
@@ -199,6 +198,15 @@ export const isTextComment = (c: Comment) => !c.isDeleted && (c.commentType === 
 /** "5" or "5–10". */
 export const lineSpan = (start: number, end = start) => (end > start ? `${start}–${end}` : `${start}`);
 export const branch = (ref: string) => ref.replace(/^refs\/heads\//, '');
+/** Ticking commit i in a newest-first list keeps the selection one unbroken run [newest, oldest]: outside it extends the run to i,
+ *  an end unticks that end, and a commit inside unticks it and everything older. */
+export function toggleRange(run: [number, number] | undefined, i: number): [number, number] | undefined {
+  if (!run) return [i, i];
+  const [a, b] = run;
+  if (i < a || i > b) return [Math.min(a, i), Math.max(b, i)];
+  if (a === b) return undefined;
+  return i === b ? [a, b - 1] : i === a ? [a + 1, b] : [a, i - 1];
+}
 
 /** Azure DevOps has no stacked PRs, so infer them: a PR that targets another open PR's source branch sits on top of it. */
 export function stackLinks(prs: PullRequest[]) {

@@ -300,7 +300,36 @@ select:focus, .search:focus-within, textarea:focus { border-color: var(--brand);
 .resize-handle:focus-visible { outline: none; }
 body.resizing { cursor: col-resize; user-select: none; }
 .files-side-head { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-xs); padding: var(--s-sm); border-bottom: 1px solid var(--border); }
-.files-side-head select { width: 100%; text-overflow: ellipsis; } /* a long commit message must not widen the sidebar */
+.range-trigger {
+  display: flex; align-items: center; gap: var(--s-xs); width: 100%; min-width: 0; height: 32px; padding: 0 var(--s-xs);
+  background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--r-xs); color: var(--text); text-align: left; cursor: pointer;
+}
+.range-trigger:hover { border-color: color-mix(in srgb, var(--border-strong) 60%, var(--text-faint)); }
+.range-trigger:has(+ :popover-open) { border-color: var(--brand); box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 22%, transparent); }
+.range-trigger > svg { flex: none; color: var(--text-muted); }
+.range-trigger-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* a long commit message must not widen the sidebar */
+.range-pop {
+  position: fixed; inset: auto; margin: 0; width: min(30rem, calc(100vw - 2rem)); max-height: min(36rem, 75vh); padding: 0; flex-direction: column;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-sm); box-shadow: var(--shadow-pop); color: var(--text);
+}
+.range-pop:popover-open { display: flex; }
+.range-head, .range-foot { display: flex; align-items: center; gap: var(--s-xs); padding: var(--s-xs) var(--s-xs) var(--s-xs) var(--s-md); }
+.range-head { justify-content: space-between; border-bottom: 1px solid var(--border); }
+.range-foot { justify-content: flex-end; padding: var(--s-sm) var(--s-md); border-top: 1px solid var(--border); }
+.range-body { flex: 1; min-height: 0; overflow: auto; padding: var(--s-2xs); }
+.range-all, .range-row {
+  display: flex; align-items: flex-start; gap: var(--s-sm); width: 100%; padding: var(--s-xs) var(--s-sm); border: 0; border-radius: var(--r-xs);
+  background: transparent; text-align: left; cursor: pointer;
+}
+.range-all:hover, .range-row:hover { background: var(--surface-soft); }
+.range-all[aria-pressed='true'], .range-row:has(:checked) { background: var(--brand-soft); }
+.range-check { display: grid; place-items: center; flex: none; width: 16px; height: 20px; color: var(--brand-text); }
+.range-row input { flex: none; width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--brand); }
+.range-row .commit-title { font-weight: var(--strong); }
+.range-section { margin: var(--s-2xs) calc(-1 * var(--s-2xs)) var(--s-2xs); padding: var(--s-xs) var(--s-md); background: var(--panel); border-block: 1px solid var(--border);
+  font-size: var(--fs-sm); font-weight: var(--strong); }
+.range-section .muted { font-weight: normal; }
+.range-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .commit-note { font-size: var(--fs-xs); }
 
 /* Commits tab: one box per day on a timeline, like GitHub. */
