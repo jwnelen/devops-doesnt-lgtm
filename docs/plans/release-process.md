@@ -28,6 +28,6 @@ npm trusted publishing can only be configured for a package that exists, so the 
 3. On npmjs.com, open the package → *Settings* → *Trusted publisher* → *GitHub Actions*: owner `jwnelen`, repository `devops-doesnt-lgtm`, workflow `release.yml`.
 4. In the same settings, set *Publishing access* to *Require two-factor authentication and disallow tokens*, so only the workflow can publish.
 
-## Not set up yet
+## Branch protection
 
-A GitHub ruleset on `main` that allows changes only through a PR and requires CI to pass.
+The *Protect main* ruleset lets changes into `main` only through a PR, with a merge commit and a passing CI `check`, and blocks force pushes and deleting the branch.
