@@ -1,6 +1,6 @@
 {
   "name": "devops-doesnt-lgtm",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "description": "Review Azure DevOps pull requests like on GitHub: comments stay drafts until you submit your review. Runs locally.",
   "keywords": [
     "azure-devops",
@@ -46,12 +46,12 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",
     "dompurify": "^3.5.2",
-    "lucide-static": "^1.95.0",
+    "lucide-static": "^1.96.0",
     "marked": "^18.4.4",
     "material-icon-theme": "^5.41.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "typescript": "^7.1.2",
-    "vite": "^8.4.5"
+    "vite": "^8.4.6"
   }
 }
