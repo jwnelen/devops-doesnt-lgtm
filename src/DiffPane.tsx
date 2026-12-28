@@ -1,9 +1,9 @@
 import { getLang } from '@git-diff-view/react';
 import { useEffect, useMemo, useState } from 'react';
-import { getBlob, type Change, type Thread } from './ado.ts';
+import { getBlob, lineSpan, type Change, type Thread } from './ado.ts';
 import type { Theme } from './App.tsx';
 import { anchorOf, CodeDiff, emptyItems, itemsAt, type LineItems, type Side } from './CodeDiff.tsx';
-import { drafts as store, isThreadDraft, type Draft } from './drafts.ts';
+import { drafts as store, isThreadDraft, type Draft, type ThreadDraft } from './drafts.ts';
 import { NotebookDiff } from './Notebook.tsx';
 import { parseNotebook } from './notebook.ts';
 import { Composer, NewThreadDraft, ThreadCard } from './Threads.tsx';
@@ -54,10 +54,15 @@ export function DiffPane({ change, repo, pr, iteration, threads, drafts, me, the
     return o && n ? { old: o, new: n } : undefined;
   }, [path, content]);
 
+  // The rendered notebook has its own line numbers; the stored ones are those of the raw .ipynb.
+  const linesLabel = (x: Thread | ThreadDraft) => {
+    const a = anchorOf(x);
+    return a && a.line > a.start && !(notebook && view === 'rendered') ? `Lines ${lineSpan(a.start, a.line)}` : undefined;
+  };
   const renderItems = (data: LineItems) => (
     <div className="inline-comments">
-      {data.threads.map((t) => <ThreadCard key={t.id} thread={t} drafts={drafts} me={me} repo={repo} pr={pr} />)}
-      {data.drafts.map((d) => <NewThreadDraft key={d.id} draft={d} me={me} />)}
+      {data.threads.map((t) => <ThreadCard key={t.id} thread={t} drafts={drafts} me={me} repo={repo} pr={pr} lines={linesLabel(t)} />)}
+      {data.drafts.map((d) => <NewThreadDraft key={d.id} draft={d} me={me} lines={linesLabel(d)} />)}
     </div>
   );
   const fileComments = readOnly ? null : (
@@ -76,9 +81,9 @@ export function DiffPane({ change, repo, pr, iteration, threads, drafts, me, the
   if (isBinary(content.old) || isBinary(content.new)) return <>{fileComments}<div className="empty">Binary file, not shown.</div></>;
 
   /** Drafts always anchor to lines of the real file, which is what Azure DevOps stores. */
-  const addDraft = (side: Side, line: number, text: string) => {
+  const addDraft = (side: Side, start: number, end: number, text: string) => {
     const lines = (side === 'left' ? content.old : content.new).split('\n');
-    store.add({ repo, pr, iteration, text, path, trackingId: change.changeTrackingId, side, start: line, end: line, endOffset: (lines[line - 1]?.length ?? 0) + 1 });
+    store.add({ repo, pr, iteration, text, path, trackingId: change.changeTrackingId, side, start, end, endOffset: (lines[end - 1]?.length ?? 0) + 1 });
   };
 
   return (

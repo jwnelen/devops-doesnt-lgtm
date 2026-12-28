@@ -192,7 +192,12 @@ export const VOTES = [
   { value: -10, label: 'Reject' },
 ] as const;
 
+/** Attachments (pasted images) need the token, so the browser loads them through the proxy instead of from Azure DevOps. */
+export const proxiedImage = (src: string) =>
+  src.replace(/^https:\/\/(?:dev\.azure\.com\/[^/]+|[\w-]+\.visualstudio\.com(?:\/DefaultCollection)?)\/[^/]+(\/_apis\/)/i, '/ado$1');
 export const isTextComment = (c: Comment) => !c.isDeleted && (c.commentType === 'text' || c.commentType === 1);
+/** "5" or "5–10". */
+export const lineSpan = (start: number, end = start) => (end > start ? `${start}–${end}` : `${start}`);
 export const branch = (ref: string) => ref.replace(/^refs\/heads\//, '');
 
 /** Azure DevOps has no stacked PRs, so infer them: a PR that targets another open PR's source branch sits on top of it. */

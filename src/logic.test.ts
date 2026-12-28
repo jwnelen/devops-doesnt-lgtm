@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { buildTree, flatten, folderPaths, foldersContaining } from './tree.ts';
-import { fileDiffParam, stackLinks, type PullRequest, type Thread } from './ado.ts';
+import { fileDiffParam, lineSpan, proxiedImage, stackLinks, type PullRequest, type Thread } from './ado.ts';
 import { isAllowed } from '../server/proxy.mjs';
 
 // drafts.ts touches localStorage on import.
@@ -27,6 +27,12 @@ test('right-side comment uses the same shape as the Azure DevOps UI', () => {
   const b = threadBody({ id: 'x', repo: 'r', pr: 1, text: 'hi', path: '/a.cs', side: 'right', start: 3, end: 3, endOffset: 12, trackingId: 7, iteration: 4 });
   assert.deepEqual(b.threadContext, { filePath: '/a.cs', rightFileStart: { line: 3, offset: 1 }, rightFileEnd: { line: 3, offset: 12 } });
   assert.deepEqual(b.pullRequestThreadContext, { changeTrackingId: 7, iterationContext: { firstComparingIteration: 4, secondComparingIteration: 4 } });
+});
+
+test('a comment on several lines runs from the start of the first to the end of the last', () => {
+  const b = threadBody({ id: 'x', repo: 'r', pr: 1, text: 'hi', path: '/a.cs', side: 'right', start: 3, end: 6, endOffset: 12, iteration: 4 });
+  assert.deepEqual(b.threadContext, { filePath: '/a.cs', rightFileStart: { line: 3, offset: 1 }, rightFileEnd: { line: 6, offset: 12 } });
+  assert.deepEqual([lineSpan(3, 6), lineSpan(3, 3), lineSpan(3)], ['3–6', '3', '3']);
 });
 
 test('left-side comment anchors to the old file; general comment has no file context', () => {
@@ -279,4 +285,10 @@ test('azcli token: one az call for concurrent requests, renewed near expiry, ret
   await assert.rejects(soon(), /az login/);
   fail = false;
   assert.equal(await soon(), 'Bearer t5');
+});
+
+test('Azure DevOps image attachments load through the proxy; other images do not', () => {
+  assert.equal(proxiedImage('https://dev.azure.com/org/6e87-guid/_apis/git/repositories/r/pullRequests/5/attachments/a.png'), '/ado/_apis/git/repositories/r/pullRequests/5/attachments/a.png');
+  assert.equal(proxiedImage('https://org.visualstudio.com/DefaultCollection/Proj/_apis/wit/attachments/1?fileName=x.png'), '/ado/_apis/wit/attachments/1?fileName=x.png');
+  assert.equal(proxiedImage('https://example.com/org/proj/_apis/x.png'), 'https://example.com/org/proj/_apis/x.png');
 });

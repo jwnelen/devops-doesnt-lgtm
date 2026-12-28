@@ -1,13 +1,14 @@
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react';
-import { getMe, listFavoriteRepoIds, listRepos, type Repo } from './ado.ts';
+import { getMe, listFavoriteRepoIds, listPrThreads, listProjectPullRequests, listRepos, type Repo } from './ado.ts';
+import { inboxEvents, useInbox, type InboxEvent } from './inbox.ts';
 import { Inbox } from './Inbox.tsx';
 import { PrList } from './PrList.tsx';
 import { PrView } from './PrView.tsx';
 import { saved } from './state.ts';
-import { Avatar, ErrorBox, Icon, Spinner, useAsync } from './ui.tsx';
+import { Avatar, ErrorBox, Icon, Spinner, useAsync, type Async } from './ui.tsx';
 
 export type Theme = 'light' | 'dark';
-type AppCtx = { me?: { id: string; name: string }; meError?: string; repos: Repo[]; favorites: Repo[]; theme: Theme };
+type AppCtx = { me?: { id: string; name: string }; meError?: string; repos: Repo[]; favorites: Repo[]; theme: Theme; inbox?: Async<InboxEvent[] | undefined> };
 const Ctx = createContext<AppCtx>({ repos: [], favorites: [], theme: 'light' });
 export const useApp = () => useContext(Ctx);
 
@@ -29,6 +30,15 @@ export function App() {
   const repos = useAsync(listRepos, []);
   const me = useAsync(getMe, []);
   const favoriteIds = useAsync(listFavoriteRepoIds, []);
+  // Fetched once here so the nav can count unread events; reload the page to fetch again.
+  const inbox = useAsync(async () => {
+    if (!me.data) return undefined;
+    const prs = await listProjectPullRequests(me.data.id);
+    const threads = await Promise.all(prs.map((p) => listPrThreads(p.repository.id, p.pullRequestId)));
+    return prs.flatMap((p, i) => inboxEvents(p, threads[i], me.data!.id)).sort((a, b) => b.when.localeCompare(a.when));
+  }, [me.data?.id]);
+  const marks = useInbox();
+  const unread = inbox.data?.filter((e) => !marks[e.id]).length ?? 0;
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -38,13 +48,13 @@ export function App() {
 
   const [, route, repoId, prId, tab] = hash.split('?')[0].split('/');
   return (
-    <Ctx.Provider value={{ repos: repos.data ?? [], favorites: (repos.data ?? []).filter((r) => favoriteIds.data?.includes(r.id)), theme, me: me.data && { id: me.data.id, name: me.data.providerDisplayName }, meError: me.error }}>
+    <Ctx.Provider value={{ repos: repos.data ?? [], favorites: (repos.data ?? []).filter((r) => favoriteIds.data?.includes(r.id)), theme, inbox, me: me.data && { id: me.data.id, name: me.data.providerDisplayName }, meError: me.error }}>
       <div className="app">
         <header className="topbar">
           <a className="brand" href="#/"><span className="brand-mark"><Icon name="gitPr" size={15} /></span>DevOps PR Reviewer</a>
           <nav className="topbar-nav" aria-label="Main">
             <a className="topbar-link" href="#/" aria-current={route !== 'inbox' ? 'page' : undefined}>Pull requests</a>
-            <a className="topbar-link" href="#/inbox" aria-current={route === 'inbox' ? 'page' : undefined}>Inbox</a>
+            <a className="topbar-link" href="#/inbox" aria-current={route === 'inbox' ? 'page' : undefined}>Inbox{unread > 0 && <span className="topbar-badge" aria-label={`${unread} unread`}>{unread}</span>}</a>
           </nav>
           <span className="topbar-spacer" />
           {me.data && <span className="topbar-user"><Avatar name={me.data.providerDisplayName} size={24} />{me.data.providerDisplayName}</span>}

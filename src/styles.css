@@ -114,6 +114,7 @@ kbd {
 .topbar-link { padding: 5px 10px; border-radius: var(--r-xs); color: var(--text-muted); font-weight: var(--strong); font-size: var(--fs-md); transition: background 0.15s, color 0.15s; }
 .topbar-link:hover { color: var(--text); background: var(--surface-soft); text-decoration: none; }
 .topbar-link[aria-current='page'] { color: var(--text); background: var(--surface-tint); }
+.topbar-badge { display: inline-block; min-width: 18px; margin-left: 6px; padding: 0 5px; border-radius: var(--r-full); background: var(--brand); color: var(--text-inverse); font-size: var(--fs-xs); line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; }
 .page { flex: 1; min-height: 0; overflow: auto; padding: var(--s-xl) max(var(--s-lg), calc((100% - 1120px) / 2)); }
 .page-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-md); margin-bottom: var(--s-md); }
 
@@ -303,6 +304,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 .commit-note { font-size: var(--fs-xs); }
 
 /* Commits tab: one box per day on a timeline, like GitHub. */
+.commit-order { margin: 0 0 var(--s-md); font-size: var(--fs-sm); }
 .commit-day { position: relative; padding-left: var(--s-xl); }
 .commit-day::before { content: ''; position: absolute; left: 7px; top: 28px; bottom: 0; width: 2px; background: var(--border); }
 .commit-day + .commit-day { margin-top: var(--s-lg); }
@@ -382,12 +384,18 @@ body.resizing { cursor: col-resize; user-select: none; }
   --diff-hunk-content-color--: var(--text-muted);
   --diff-add-widget--: var(--brand);
   --diff-add-widget-color--: var(--text-inverse);
+  --diff-multi-select-bg: var(--brand);
+  --diff-multi-select-border: var(--brand);
 }
+/* The library draws the selection bar and tint (z-index 2) over the + button (z-index 1); keep + on top.
+   Own layer and no transition: Safari left hidden +'s painted after the mouse moved over them. */
+.diff-tailwindcss-wrapper .diff-add-widget-wrapper { z-index: 3 !important; transition: none !important; will-change: transform; }
 
 /* Inline comments */
 .inline-comments { font-family: var(--font); font-size: var(--fs-md); padding: var(--s-xs) var(--s-sm); display: grid; gap: var(--s-xs); background: var(--ground); white-space: normal; }
 .thread { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-sm); overflow: hidden; max-width: 900px; box-shadow: var(--shadow-1); }
 .thread-draft { border-color: var(--border-warning); }
+.thread-lines { padding: var(--s-2xs) var(--s-sm) 0; font-size: var(--fs-sm); }
 .thread-resolved { opacity: 0.8; }
 .thread-head { display: flex; align-items: center; gap: var(--s-xs); padding: var(--s-2xs) var(--s-xs); background: var(--surface-soft); border-bottom: 1px solid var(--border); }
 .thread-toggle { display: flex; align-items: center; gap: var(--s-2xs); flex: 1; min-width: 0; border: 0; background: transparent; padding: 2px; color: var(--text-muted); text-align: left; }
@@ -451,6 +459,11 @@ body.resizing { cursor: col-resize; user-select: none; }
 .verdicts label { display: flex; gap: var(--s-xs); align-items: center; cursor: pointer; }
 .review-drafts { display: grid; gap: var(--s-sm); max-height: 45vh; overflow: auto; margin: 0 0 var(--s-md); }
 .review-draft-where { font-family: var(--mono); font-size: var(--fs-xs); color: var(--text-muted); margin-bottom: var(--s-3xs); overflow-wrap: anywhere; }
+.review-statuses { list-style: none; padding: 0; margin: 0 0 var(--s-md); display: grid; gap: var(--s-3xs); max-height: 25vh; overflow: auto; font-size: var(--fs-sm); }
+.review-statuses li { display: flex; align-items: baseline; gap: var(--s-sm); min-width: 0; }
+.review-statuses code { flex: none; font-size: var(--fs-xs); }
+.review-status-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.review-status-change { flex: none; }
 .review-summary { display: grid; gap: var(--s-2xs); margin: 0 0 var(--s-md); font-weight: var(--strong); }
 .review-summary textarea { min-height: 80px; resize: vertical; padding: var(--s-xs); border: 1px solid var(--border-strong); border-radius: var(--r-xs); background: var(--surface); font-weight: normal; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: var(--s-xs); margin-top: var(--s-md); }
