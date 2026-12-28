@@ -39,4 +39,4 @@ jobs:
             echo "devops-doesnt-lgtm@$version is already on npm; nothing to do."
             exit 0
           fi
-          npm publish --provenance
+          npm publish --provenance --access public # provenance needs access set explicitly

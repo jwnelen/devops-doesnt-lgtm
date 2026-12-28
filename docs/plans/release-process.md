@@ -19,14 +19,12 @@ The package holds only `bin/`, `server/` and the built `dist/` (see `files` in `
 
 Check what would be published with `npm pack --dry-run`. Try the packed command like a user would: `npm pack`, then `npm install --prefix /tmp/try ./devops-doesnt-lgtm-<version>.tgz` and run `/tmp/try/node_modules/.bin/devops-doesnt-lgtm`.
 
-### One-time setup (before the first release through the workflow)
+### How publishing is set up
 
-npm trusted publishing can only be configured for a package that exists, so the first version is published by hand:
-
-1. Release as usual. The workflow creates the GitHub release, then its npm step fails because the package does not exist yet.
-2. On an up-to-date `main` checkout: `npm login`, then `npm publish`.
-3. On npmjs.com, open the package → *Settings* → *Trusted publisher* → *GitHub Actions*: owner `jwnelen`, repository `devops-doesnt-lgtm`, workflow `release.yml`.
-4. In the same settings, set *Publishing access* to *Require two-factor authentication and disallow tokens*, so only the workflow can publish.
+- The workflow publishes with npm trusted publishing: npm trusts `release.yml` in this repo (`npm trust github devops-doesnt-lgtm --repo jwnelen/devops-doesnt-lgtm --file release.yml --allow-publish`), so no npm token is stored anywhere.
+- On npmjs.com, the package's *Publishing access* is *Require two-factor authentication and disallow tokens*, so apart from the workflow only a person with 2FA can publish.
+- If the npm step fails, fix the cause and rerun the failed job: the GitHub release step skips itself because the tag exists. To publish by hand instead: `git switch main && git pull && npm ci && npm publish --access public`.
+- `0.0.0-stage` is a placeholder npm created when the package was first staged. It is deprecated; ignore it.
 
 ## Branch protection
 

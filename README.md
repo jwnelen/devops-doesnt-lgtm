@@ -8,7 +8,7 @@ It is a small web app that runs on your own machine and opens in your browser. I
 
 Are you used to GitHub or GitLab, and are you now forced to use Azure DevOps? And you don't like it? Then this is for you.
 
-![The PR list: open pull requests with reviewer state, comment counts and inferred stacks](docs/screenshots/pr-list.png)
+![The PR list: open pull requests with reviewer state, comment counts and inferred stacks](https://raw.githubusercontent.com/jwnelen/devops-doesnt-lgtm/main/docs/screenshots/pr-list.png)
 
 ## Quick start
 
