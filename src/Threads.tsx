@@ -1,10 +1,10 @@
 // Comment UI shared by the inline diff and the overview: existing threads, drafts and the composer.
 import { useState, type KeyboardEvent } from 'react';
-import { isTextComment, THREAD_STATUSES, type Thread, type ThreadStatus } from './ado.ts';
+import { isTextComment, lineSpan, THREAD_STATUSES, type Thread, type ThreadStatus } from './ado.ts';
 import { drafts as store, type Draft, type ReplyDraft, type StatusDraft, type ThreadDraft } from './drafts.ts';
 import { Avatar, Icon, Markdown, timeAgo } from './ui.tsx';
 
-/** `suggestion` is the current text of the commented line; when given, the composer offers a suggested change Azure DevOps can apply. */
+/** `suggestion` is the current text of the commented lines; when given, the composer offers a suggested change Azure DevOps can apply. */
 export function Composer({ initial = '', placeholder = 'Leave a comment…', submitLabel = 'Save draft', onSave, onCancel, autoFocus = true, suggestion }: {
   initial?: string; placeholder?: string; submitLabel?: string; onSave: (text: string) => void; onCancel?: () => void; autoFocus?: boolean; suggestion?: string;
 }) {
@@ -54,14 +54,17 @@ export function DraftComment({ draft, author }: { draft: ThreadDraft | ReplyDraf
   );
 }
 
-export const NewThreadDraft = ({ draft, me }: { draft: ThreadDraft; me: string }) => (
-  <div className="thread thread-draft"><DraftComment draft={draft} author={me} /></div>
+export const NewThreadDraft = ({ draft, me, lines }: { draft: ThreadDraft; me: string; lines?: string }) => (
+  <div className="thread thread-draft">{lines && <div className="thread-lines muted">{lines}</div>}<DraftComment draft={draft} author={me} /></div>
 );
 
-const lineOf = (c: NonNullable<Thread['threadContext']>) => (c.rightFileStart ?? c.leftFileStart)?.line;
+export const lineOf = (c: NonNullable<Thread['threadContext']>) => {
+  const [start, end] = c.rightFileStart ? [c.rightFileStart, c.rightFileEnd] : [c.leftFileStart, c.leftFileEnd];
+  return start && lineSpan(start.line, end?.line);
+};
 
-export function ThreadCard({ thread, drafts, me, repo, pr, showPath }: {
-  thread: Thread; drafts: Draft[]; me: string; repo: string; pr: number; showPath?: boolean;
+export function ThreadCard({ thread, drafts, me, repo, pr, showPath, lines }: {
+  thread: Thread; drafts: Draft[]; me: string; repo: string; pr: number; showPath?: boolean; lines?: string;
 }) {
   const [replying, setReplying] = useState(false);
   const comments = thread.comments.filter(isTextComment);
@@ -79,6 +82,7 @@ export function ThreadCard({ thread, drafts, me, repo, pr, showPath }: {
       <div className="thread-head">
         <button className="thread-toggle" onClick={() => setCollapsed(!collapsed)} aria-expanded={!collapsed}>
           <Icon name={collapsed ? 'chevronRight' : 'chevronDown'} size={14} />
+          {lines && <span className="muted">{lines}</span>}
           {showPath && thread.threadContext ? <code>{thread.threadContext.filePath.split('/').pop()}{lineOf(thread.threadContext) ? `:${lineOf(thread.threadContext)}` : ''}</code>
             : collapsed ? <span className="thread-summary">{comments[0]?.author.displayName}: {comments[0]?.content?.slice(0, 80)}</span> : null}
         </button>

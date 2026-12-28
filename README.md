@@ -47,17 +47,17 @@ https://dev.azure.com/{organization}/{project}/_git/{repository}
 
 - **PR list**: PRs per repository or across all repos, colored by what they need, with filters, reviewer votes and your draft count.
 - **Stacked PRs**: a PR that targets another open PR's branch is marked as stacked on it, and the PR underneath shows what sits on top, so you know which to merge first.
-- **Inbox**: votes, comments and replies others left on your open PRs, with *Read* and *Done* marks.
+- **Inbox**: votes, comments and replies others left on your open PRs, with *Read* and *Done* marks and an unread count in the top bar.
 - **File tree**: resizable tree with change types, +/− lines, comment counts, a filter and *Viewed* checkboxes that reset when a file changes.
 - **Favorites**: the repos you starred in Azure DevOps come first, as one-click chips.
 - **File icons**: from the VS Code Material Icon Theme.
 - **Jupyter notebooks**: diffed cell by cell with rendered Markdown and outputs, comments landing on the right line of the raw `.ipynb`.
 - **Diff**: split or unified with Shiki highlighting, expandable context and `j`/`k`/`v` shortcuts; `.csv` and `.parquet` are skipped.
-- **Single commits**: view one commit's changes on its own, read-only.
-- **Inline comments**: comment on either side of any line, and reply to or change the status of existing threads.
+- **Commits**: newest first with the latest marked; open one to view its changes on its own, read-only.
+- **Inline comments**: comment on either side of any line, or drag from **+** to comment on several (or click a line number, Shift-click another and click **+**), shown as *Lines 7–16*, and reply to or change the status of existing threads.
 - **Drafts**: comments, replies and status changes stay editable drafts on your machine until you submit, also across browsers and restarts.
-- **Overview**: description, linked work items, general discussion, all file comments and reviewers in one place.
-- **Submit review**: posts all drafts at once with an optional vote, keeping any that fail.
+- **Overview**: description, reviewers, linked work items, general discussion and all file comments in one place. Images pasted into descriptions, comments and work items load through the local proxy, signed in.
+- **Submit review**: lists your comments and each thread status you are changing (*Active → Resolved*), then posts all drafts at once with an optional vote, keeping any that fail.
 - **Themes**: light and dark, with Instrument Sans and [Lucide](https://lucide.dev) icons.
 
 ## What it does not do

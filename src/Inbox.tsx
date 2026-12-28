@@ -1,25 +1,17 @@
-import { listPrThreads, listProjectPullRequests } from './ado.ts';
 import { useApp } from './App.tsx';
-import { inboxEvents, mark, useInbox, type InboxEvent } from './inbox.ts';
-import { Avatar, ErrorBox, Icon, Spinner, timeAgo, useAsync, VOTE_STYLE } from './ui.tsx';
+import { mark, useInbox, type InboxEvent } from './inbox.ts';
+import { Avatar, ErrorBox, Icon, Spinner, timeAgo, VOTE_STYLE } from './ui.tsx';
 
 /** What others did on your open PRs, newest first. Reload the page to fetch again. */
 export function Inbox() {
-  const { me, meError } = useApp();
+  const { inbox: data, meError } = useApp();
   const marks = useInbox();
-  const data = useAsync(async () => {
-    if (!me) return undefined;
-    const prs = await listProjectPullRequests(me.id);
-    const threads = await Promise.all(prs.map((p) => listPrThreads(p.repository.id, p.pullRequestId)));
-    const events = prs.flatMap((p, i) => inboxEvents(p, threads[i], me.id)).sort((a, b) => b.when.localeCompare(a.when));
-    return { events };
-  }, [me?.id]);
 
-  const open = data.data?.events.filter((e) => marks[e.id] !== 'done') ?? [];
+  const open = data?.data?.filter((e) => marks[e.id] !== 'done') ?? [];
   const unread = open.filter((e) => !marks[e.id]).length;
 
-  if (data.error || meError) return <main className="page"><ErrorBox error={data.error ?? meError!} /></main>;
-  if (!data.data) return <main className="page"><Spinner /></main>;
+  if (data?.error || meError) return <main className="page"><ErrorBox error={data?.error ?? meError!} /></main>;
+  if (!data?.data) return <main className="page"><Spinner /></main>;
   return (
     <main className="page">
       <div className="page-head"><h1>Inbox</h1></div>

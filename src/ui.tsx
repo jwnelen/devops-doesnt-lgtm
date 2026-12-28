@@ -1,6 +1,7 @@
 // Small shared building blocks: icons, avatar, markdown, async data.
 import DOMPurify from 'dompurify';
 import { marked } from 'marked';
+import { proxiedImage } from './ado.ts';
 import { useCallback, useEffect, useState, type CSSProperties, type DependencyList } from 'react';
 import arrowLeft from 'lucide-static/icons/arrow-left.svg';
 import checkmark from 'lucide-static/icons/check.svg';
@@ -56,6 +57,7 @@ export function timeAgo(iso: string) {
 
 DOMPurify.addHook('afterSanitizeAttributes', (n) => {
   if (n.tagName === 'A') { n.setAttribute('target', '_blank'); n.setAttribute('rel', 'noopener noreferrer'); }
+  if (n.tagName === 'IMG' && n.getAttribute('src')) n.setAttribute('src', proxiedImage(n.getAttribute('src')!));
 });
 /** Comments and descriptions are written by others: always sanitized. */
 export const Markdown = ({ text, html }: { text?: string; html?: boolean }) => (

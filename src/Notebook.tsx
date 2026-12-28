@@ -16,7 +16,7 @@ type Props = {
   new: Notebook;
   threads: Thread[];
   drafts: ThreadDraft[];
-  addDraft?: (side: Side, rawLine: number, text: string) => void;
+  addDraft?: (side: Side, rawStart: number, rawEnd: number, text: string) => void;
   renderItems: (data: LineItems) => ReactNode;
   theme: Theme;
   split: boolean;
@@ -85,9 +85,9 @@ function CellView({ pair, items, lang, addDraft, renderItems, theme, split, wrap
   const hasComments = items.left.size + items.right.size > 0;
   const [showSource, setShowSource] = useState(isCode || pair.status === 'modified' || hasComments);
   const empty = !pair.old?.source && !pair.new?.source;
-  const onAdd = (side: Side, line: number, text: string) => {
-    const raw = (side === 'left' ? pair.old : pair.new)?.rawLines[line - 1];
-    if (raw) addDraft?.(side, raw, text);
+  const onAdd = (side: Side, start: number, end: number, text: string) => {
+    const raw = (side === 'left' ? pair.old : pair.new)?.rawLines;
+    if (raw?.[start - 1] && raw[end - 1]) addDraft?.(side, raw[start - 1], raw[end - 1], text);
   };
 
   return (

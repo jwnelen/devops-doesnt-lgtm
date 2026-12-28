@@ -1,15 +1,15 @@
 import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from 'react';
 import {
-  branch, createThread, getCommitChanges, getLineStats, getPullRequest, isTextComment, listChanges, listIterations, listPrCommits, listPrWorkItems, listThreads, replyToThread,
-  setThreadStatus, vote, VOTES, type Change, type PrCommit, type PullRequest, type Thread,
+  branch, createThread, getCommitChanges, getLineStats, getPullRequest, isTextComment, lineSpan, listChanges, listIterations, listPrCommits, listPrWorkItems, listThreads, replyToThread,
+  setThreadStatus, THREAD_STATUSES, vote, VOTES, type Change, type PrCommit, type PullRequest, type Thread, type ThreadStatus,
 } from './ado.ts';
 import { navigate, useApp } from './App.tsx';
 import { DiffPane } from './DiffPane.tsx';
-import { drafts as store, isThreadDraft, publishOrder, threadBody, usePrDrafts, type Draft, type ReplyDraft, type ThreadDraft } from './drafts.ts';
+import { drafts as store, isThreadDraft, publishOrder, threadBody, usePrDrafts, type Draft, type ReplyDraft, type StatusDraft, type ThreadDraft } from './drafts.ts';
 import { fileIconUrl } from './file-icons.ts';
 import { Commits } from './Commits.tsx';
 import { changeBadge, FileTree, LineCounts } from './FileTree.tsx';
-import { Composer, DraftComment, NewThreadDraft, ThreadCard } from './Threads.tsx';
+import { Composer, DraftComment, lineOf, NewThreadDraft, ThreadCard } from './Threads.tsx';
 import { saved } from './state.ts';
 import { buildTree, flatten, foldersContaining } from './tree.ts';
 import { Avatar, ErrorBox, Icon, Markdown, Spinner, timeAgo, useAsync, VOTE_STYLE } from './ui.tsx';
@@ -127,6 +127,19 @@ function Overview({ pr, threads, drafts, repoId, me, iteration }: { pr: PullRequ
         )}
       </div>
       <aside className="overview-side">
+        <section className="card">
+          <h2>Reviewers</h2>
+          <ul className="reviewers">
+            {pr.reviewers.map((r) => (
+              <li key={r.id}>
+                <Avatar name={r.displayName} />
+                <span className="reviewer-name">{r.displayName.replace(/^\[.*?\]\\/, '')}{r.isRequired && <span className="muted"> · required</span>}</span>
+                <span className={`pill pill-${VOTE_STYLE[r.vote]?.tone}`}>{VOTE_STYLE[r.vote]?.label}</span>
+              </li>
+            ))}
+            {!pr.reviewers.length && <li className="muted">No reviewers</li>}
+          </ul>
+        </section>
         {hasWorkItems && showWorkItems && (
           <section className="card work-items" id="work-items">
             <h2>Work items</h2>
@@ -150,19 +163,6 @@ function Overview({ pr, threads, drafts, repoId, me, iteration }: { pr: PullRequ
             ))}
           </section>
         )}
-        <section className="card">
-          <h2>Reviewers</h2>
-          <ul className="reviewers">
-            {pr.reviewers.map((r) => (
-              <li key={r.id}>
-                <Avatar name={r.displayName} />
-                <span className="reviewer-name">{r.displayName.replace(/^\[.*?\]\\/, '')}{r.isRequired && <span className="muted"> · required</span>}</span>
-                <span className={`pill pill-${VOTE_STYLE[r.vote]?.tone}`}>{VOTE_STYLE[r.vote]?.label}</span>
-              </li>
-            ))}
-            {!pr.reviewers.length && <li className="muted">No reviewers</li>}
-          </ul>
-        </section>
       </aside>
     </div>
   );
@@ -353,8 +353,9 @@ function SubmitDialog({ pr, drafts, threads, iteration, repoId, summary, setSumm
   function order(x: ThreadDraft | ReplyDraft) { return isThreadDraft(x) ? (x.path ? `1${x.path}` : '0') : '2'; }
   function where(x: ThreadDraft | ReplyDraft) {
     if (!isThreadDraft(x)) return `Reply on ${threads.find((t) => t.id === x.threadId)?.threadContext?.filePath ?? 'the discussion'}`;
-    return x.path ? `${x.path}:${x.start}${x.side === 'left' ? ' (old)' : ''}` : 'General comment';
+    return x.path ? `${x.path}${x.start ? `:${lineSpan(x.start, x.end)}` : ''}${x.side === 'left' ? ' (old)' : ''}` : 'General comment';
   }
+  const statuses = drafts.filter((x): x is StatusDraft => x.kind === 'status');
   const n = (kind: string) => drafts.filter((x) => (isThreadDraft(x) ? 'thread' : x.kind) === kind).length;
   const submit = async () => {
     setBusy(true); setError(undefined);
@@ -398,6 +399,23 @@ function SubmitDialog({ pr, drafts, threads, iteration, repoId, summary, setSumm
             </div>
           ))}
         </section>
+      )}
+      {statuses.length > 0 && (
+        <ul className="review-statuses" aria-label="Status changes">
+          {statuses.map((x) => {
+            const t = threads.find((t) => t.id === x.threadId);
+            const c = t?.threadContext;
+            const first = t?.comments.find(isTextComment);
+            const from = (t?.status ?? 'active') as ThreadStatus;
+            return (
+              <li key={x.id}>
+                <code>{c ? `${c.filePath.split('/').pop()}${lineOf(c) ? `:${lineOf(c)}` : ''}` : 'General'}</code>
+                <span className="review-status-text muted" title={first?.content}>{first ? `${first.author.displayName}: ${first.content}` : ''}</span>
+                <span className="review-status-change">{THREAD_STATUSES[from] ?? from} → <strong>{THREAD_STATUSES[x.status]}</strong></span>
+              </li>
+            );
+          })}
+        </ul>
       )}
       <label className="review-summary">
         <span>Overall comment <span className="muted">(optional, Markdown, posted as a general PR comment)</span></span>
