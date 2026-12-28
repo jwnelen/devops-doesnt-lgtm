@@ -1,18 +1,53 @@
 // Local-only proxy to Azure DevOps so the PAT never reaches the browser, plus the saved review state
 // (drafts, viewed files) in a file, so every address and browser sees the same drafts. Mounted into Vite (dev and preview).
+import { exec } from 'node:child_process';
 import { readFile, rename, writeFile } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
+import { extname, join, sep } from 'node:path';
+import { promisify } from 'node:util';
 
-export function loadConfig() {
+export function loadConfig(envFile) {
   try {
-    process.loadEnvFile(new URL('../.env', import.meta.url)); // real env vars still win
+    process.loadEnvFile(envFile); // real env vars still win
   } catch (e) {
     if (e.code !== 'ENOENT') throw e;
   }
-  const { ADO_PAT: pat, ADO_ORG: org, ADO_PROJECT: project } = process.env;
-  const missing = Object.entries({ ADO_PAT: pat, ADO_ORG: org, ADO_PROJECT: project }).filter(([, v]) => !v).map(([k]) => k);
-  if (missing.length) throw new Error(`Set ${missing.join(', ')} in .env (copy .env.example; the README says where to find each value).`);
-  return { org, project, pat };
+  const { ADO_PAT: pat, ADO_ORG: org, ADO_PROJECT: project, ADO_AUTH: auth = 'pat', ADO_TENANT: tenant } = process.env;
+  if (auth !== 'pat' && auth !== 'azcli') throw new Error(`ADO_AUTH must be pat or azcli, not "${auth}".`);
+  if (tenant && !/^[\w.-]+$/.test(tenant)) throw new Error('ADO_TENANT must be a tenant id or domain.'); // it goes into a shell command
+  const required = { ADO_ORG: org, ADO_PROJECT: project, ...(auth === 'pat' && { ADO_PAT: pat }) };
+  const missing = Object.entries(required).filter(([, v]) => !v).map(([k]) => k);
+  if (missing.length) throw new Error(`Set ${missing.join(', ')} in ${envFile} (the README says where to find each value).`);
+  return { org, project, pat, auth, tenant };
+}
+
+const AZURE_DEVOPS_RESOURCE = '499b84ac-1321-427f-aa17-267ca6975798'; // Azure DevOps' fixed application id in Entra ID
+
+/** Returns a function giving the Authorization header: the PAT, or an Entra token from the Azure CLI, renewed before it expires. */
+export function authHeader({ pat, auth, tenant }, run = promisify(exec)) {
+  if (auth !== 'azcli') {
+    const basic = 'Basic ' + Buffer.from(':' + pat).toString('base64');
+    return async () => basic;
+  }
+  let pending, renewAt = 0;
+  return () => {
+    if (Date.now() >= renewAt) {
+      renewAt = Infinity; // requests that arrive meanwhile share this call instead of starting their own az
+      // A command string, not execFile: on Windows az is az.cmd, which Node only runs through a shell.
+      pending = run(`az account get-access-token --resource ${AZURE_DEVOPS_RESOURCE} -o json${tenant ? ` --tenant ${tenant}` : ''}`).then(
+        ({ stdout }) => {
+          const t = JSON.parse(stdout);
+          // expires_on (epoch seconds) is missing before az 2.54; tokens live at least an hour, so 30 minutes is safe.
+          renewAt = (t.expires_on ? t.expires_on * 1000 : Date.now() + 35 * 60_000) - 5 * 60_000;
+          return 'Bearer ' + t.accessToken;
+        },
+        (e) => {
+          renewAt = 0;
+          throw new Error(`Azure CLI could not get a token (run az login${tenant ? ` --tenant ${tenant}` : ''}): ${e.stderr || e.message}`);
+        },
+      );
+    }
+    return pending;
+  };
 }
 
 const REPO = String.raw`^/_apis/git/repositories/[^/]+`;
@@ -59,12 +94,12 @@ export function createStateStore(file) {
   return { read, set };
 }
 
-export function createProxy({ org, project, pat }) {
-  const orgBase = `https://dev.azure.com/${org}`;
-  const projectBase = `${orgBase}/${encodeURIComponent(project)}`;
-  const auth = 'Basic ' + Buffer.from(':' + pat).toString('base64');
+export function createProxy(config, stateFile) {
+  const orgBase = `https://dev.azure.com/${config.org}`;
+  const projectBase = `${orgBase}/${encodeURIComponent(config.project)}`;
+  const auth = authHeader(config);
 
-  const store = createStateStore(fileURLToPath(new URL('../.state.json', import.meta.url)));
+  const store = createStateStore(stateFile);
 
   const handle = async (req, res, next) => {
     const url = new URL(req.url, 'http://local');
@@ -107,11 +142,13 @@ export function createProxy({ org, project, pat }) {
       const base = ORG_LEVEL.includes(path) ? orgBase : projectBase;
       const r = await fetch(base + path + url.search, {
         method: req.method,
-        headers: { Authorization: auth, 'Content-Type': 'application/json' },
+        headers: { Authorization: await auth(), 'Content-Type': 'application/json' },
         body: req.method === 'GET' ? undefined : Buffer.concat(chunks),
       });
-      // Azure DevOps answers a bad or expired PAT with 203 and a sign-in page.
-      if (r.status === 203) return fail(401, 'PAT rejected by Azure DevOps (expired or wrong scope?)');
+      // Azure DevOps answers a bad or expired credential with 203 and a sign-in page.
+      if (r.status === 203) return fail(401, config.auth === 'azcli'
+        ? 'Azure DevOps rejected the Azure CLI token (signed in to the wrong tenant? Set ADO_TENANT)'
+        : 'PAT rejected by Azure DevOps (expired or wrong scope?)');
       res.writeHead(r.status, { 'Content-Type': r.headers.get('content-type') ?? 'text/plain' });
       res.end(Buffer.from(await r.arrayBuffer()));
     } catch (e) {
@@ -124,4 +161,24 @@ export function createProxy({ org, project, pat }) {
     if (!res.headersSent) res.writeHead(400, { 'Content-Type': 'text/plain' });
     res.end(String(e));
   });
+}
+
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png', '.json': 'application/json' };
+
+/** Serves the built app from root (the app routes by #hash, so there is no fallback page). */
+export function serveStatic(root) {
+  root = join(root, sep);
+  return async (req, res) => {
+    const path = decodeURIComponent(new URL(req.url, 'http://local').pathname);
+    const file = join(root, path === '/' ? 'index.html' : path);
+    try {
+      if (!file.startsWith(root)) throw new Error('outside root'); // %2f-encoded ../ survives URL parsing
+      const body = await readFile(file);
+      res.writeHead(200, { 'Content-Type': TYPES[extname(file)] ?? 'application/octet-stream' });
+      res.end(body);
+    } catch {
+      res.writeHead(404, { 'Content-Type': 'text/plain' });
+      res.end('not found');
+    }
+  };
 }
