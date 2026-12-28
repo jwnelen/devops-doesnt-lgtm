@@ -207,3 +207,76 @@ test('stacked PRs are inferred from one PR targeting another open PR\'s source b
   assert.equal(links.has(4), false); // same branch name in another repo is not a stack
   assert.equal(links.has(5), false);
 });
+
+test('static files: serves inside the root only, also for encoded ../', async () => {
+  const { mkdtemp, writeFile } = await import('node:fs/promises');
+  const { join } = await import('node:path');
+  const { tmpdir } = await import('node:os');
+  const { serveStatic } = await import('../server/proxy.mjs');
+  const { mkdir } = await import('node:fs/promises');
+  const base = await mkdtemp(join(tmpdir(), 'pkg-'));
+  const root = join(base, 'dist');
+  await mkdir(root);
+  await mkdir(join(base, 'dist2'));
+  await writeFile(join(root, 'index.html'), '<p>app');
+  await writeFile(join(base, 'secret'), 'pat');
+  await writeFile(join(base, 'dist2', 'x'), 'pat');
+  const serve = serveStatic(root);
+  const get = async (url: string) => {
+    const res = { status: 0, type: '', body: '', writeHead(s: number, h: Record<string, string>) { this.status = s; this.type = h['Content-Type']; }, end(b?: Buffer | string) { this.body = String(b ?? ''); } };
+    await serve({ url } as never, res as never);
+    return res;
+  };
+  assert.deepEqual([(await get('/')).status, (await get('/')).type, (await get('/')).body], [200, 'text/html', '<p>app']);
+  assert.equal((await get('/..%2fdist%2findex.html')).status, 200); // back inside the root
+  assert.equal((await get('/..%2fsecret')).status, 404);
+  assert.equal((await get('/..%2fdist2%2fx')).status, 404); // a sibling whose name starts like the root
+  assert.equal((await get('/%2e%2e/secret')).status, 404);
+  assert.equal((await get('/missing.js')).status, 404);
+});
+
+test('config: azcli needs no PAT, and an unknown auth or odd tenant is refused', async () => {
+  const { loadConfig } = await import('../server/proxy.mjs');
+  const keys = ['ADO_ORG', 'ADO_PROJECT', 'ADO_PAT', 'ADO_AUTH', 'ADO_TENANT'];
+  const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
+  const load = (env: Record<string, string>) => {
+    for (const k of keys) delete process.env[k];
+    Object.assign(process.env, env);
+    return loadConfig('/nonexistent/.env');
+  };
+  try {
+    assert.equal(load({ ADO_ORG: 'o', ADO_PROJECT: 'p', ADO_AUTH: 'azcli' }).auth, 'azcli');
+    assert.throws(() => load({ ADO_ORG: 'o', ADO_PROJECT: 'p' }), /ADO_PAT/);
+    assert.throws(() => load({ ADO_ORG: 'o', ADO_PROJECT: 'p', ADO_AUTH: 'oauth' }), /ADO_AUTH/);
+    assert.throws(() => load({ ADO_ORG: 'o', ADO_PROJECT: 'p', ADO_AUTH: 'azcli', ADO_TENANT: 'x; rm -rf ~' }), /ADO_TENANT/);
+  } finally {
+    for (const k of keys) if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k];
+  }
+});
+
+test('azcli token: one az call for concurrent requests, renewed near expiry, retried after a failure', async () => {
+  const { authHeader } = await import('../server/proxy.mjs');
+  const calls: string[] = [];
+  let expiresOn = Date.now() / 1000 + 3600;
+  let fail = false;
+  const run = async (cmd: string) => {
+    calls.push(cmd);
+    if (fail) throw Object.assign(new Error('x'), { stderr: 'Please run az login' });
+    return { stdout: JSON.stringify({ accessToken: `t${calls.length}`, expires_on: expiresOn }) };
+  };
+  const auth = authHeader({ auth: 'azcli', pat: '', tenant: 'contoso.com' }, run as never);
+  assert.deepEqual(await Promise.all([auth(), auth()]), ['Bearer t1', 'Bearer t1']);
+  await auth(); // cached: t1 expires in an hour
+  assert.equal(calls.length, 1);
+  assert.match(calls[0], /--tenant contoso\.com$/);
+
+  expiresOn = Date.now() / 1000 + 60; // inside the 5-minute margin: renewed on the next request
+  const soon = authHeader({ auth: 'azcli', pat: '', tenant: undefined }, run as never);
+  assert.equal(await soon(), 'Bearer t2');
+  assert.equal(await soon(), 'Bearer t3');
+
+  fail = true;
+  await assert.rejects(soon(), /az login/);
+  fail = false;
+  assert.equal(await soon(), 'Bearer t5');
+});

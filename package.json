@@ -1,34 +1,57 @@
 {
   "name": "devops-doesnt-lgtm",
-  "description": "A local, open-source PR reviewer for Azure DevOps. Bring your own PAT.",
-  "private": true,
+  "version": "0.5.1",
+  "description": "Review Azure DevOps pull requests like on GitHub: comments stay drafts until you submit your review. Runs locally.",
+  "keywords": [
+    "azure-devops",
+    "code-review",
+    "pull-request",
+    "review",
+    "ado",
+    "cli"
+  ],
+  "homepage": "https://github.com/jwnelen/devops-doesnt-lgtm#readme",
+  "bugs": "https://github.com/jwnelen/devops-doesnt-lgtm/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jwnelen/devops-doesnt-lgtm.git"
+  },
+  "license": "MIT",
   "type": "module",
+  "bin": {
+    "devops-doesnt-lgtm": "bin/cli.mjs"
+  },
+  "files": [
+    "bin",
+    "server",
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "start": "vite build && vite preview",
-    "test": "node --test src/*.test.ts"
+    "test": "node --test src/*.test.ts",
+    "prepack": "npm run build"
   },
-  "dependencies": {
+  "devDependencies": {
     "@fontsource-variable/instrument-sans": "^5.3.1",
     "@git-diff-view/file": "^0.1.8",
     "@git-diff-view/react": "^0.1.8",
     "@git-diff-view/shiki": "^0.1.8",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
     "dompurify": "^3.5.2",
     "lucide-static": "^1.95.0",
     "marked": "^18.4.4",
     "material-icon-theme": "^5.41.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
-  },
-  "devDependencies": {
-    "@types/node": "^26.6.12",
-    "@types/react": "^19.3.4",
-    "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.4.0",
+    "react-dom": "^19.3.1",
     "typescript": "^7.1.2",
     "vite": "^8.4.5"
-  },
-  "version": "0.5.1",
-  "license": "MIT"
+  }
 }
