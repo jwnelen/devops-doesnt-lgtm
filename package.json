@@ -1,11 +1,17 @@
 {
   "name": "devops-doesnt-lgtm",
   "version": "0.8.0",
-  "description": "Review Azure DevOps pull requests like on GitHub: comments stay drafts until you submit your review. Runs locally.",
+  "description": "A better pull request review UI for Azure DevOps (Azure Repos): draft your comments, then submit them as one review, like on GitHub. Runs locally.",
   "keywords": [
     "azure-devops",
     "code-review",
+    "azure-repos",
     "pull-request",
+    "pull-requests",
+    "pr-review",
+    "code-review-tool",
+    "stacked-prs",
+    "diff-viewer",
     "review",
     "ado",
     "cli"

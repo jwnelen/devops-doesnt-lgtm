@@ -1,4 +1,4 @@
-# DevOps doesn't LGTM
+# DevOps doesn't LGTM: a better pull request review UI for Azure DevOps
 
 ### AI writes the code. You review it. Azure DevOps makes that unnecessarily difficult.
 
@@ -65,6 +65,24 @@ https://dev.azure.com/{organization}/{project}/_git/{repository}
 - **Azure DevOps Services only** (`dev.azure.com` and `*.visualstudio.com`). Azure DevOps Server (on-premises) is not supported yet.
 - **One project at a time.** Switch with `npx devops-doesnt-lgtm setup`.
 - **Reviewing, not managing PRs.** It cannot create, edit, complete or abandon pull requests, edit or delete comments once posted, or attach files. Use Azure DevOps for those.
+
+## FAQ
+
+### Can I batch pull request comments in Azure DevOps, like a pending review on GitHub?
+
+With this app, yes. Every comment, reply and status change stays a draft on your machine until you click **Submit review**, which posts them all together with an optional vote.
+
+### Do my teammates or Azure DevOps admins need to install anything?
+
+No. It is not an Azure DevOps extension. You run it yourself, and your comments and votes show up in Azure DevOps as usual, under your own name.
+
+### Does it support stacked pull requests?
+
+It recognizes them: a PR that targets another open PR's branch is marked as stacked on it. It does not create, rebase or merge stacks.
+
+### Does it review the code with AI?
+
+No. It is made for people reviewing code themselves.
 
 ## Privacy and security
 
