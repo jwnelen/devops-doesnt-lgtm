@@ -1,6 +1,6 @@
 {
   "name": "devops-doesnt-lgtm",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "A better pull request review UI for Azure DevOps (Azure Repos): draft your comments, then submit them as one review, like on GitHub. Runs locally.",
   "keywords": [
     "azure-devops",
