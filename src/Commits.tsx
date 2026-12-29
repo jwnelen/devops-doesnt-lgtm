@@ -63,13 +63,14 @@ export function CommitRange({ commits, commit, from, onPick }: {
   const ids = commits.map((c) => c.commitId);
   const hi = commit ? ids.indexOf(commit) : -1; // newest selected
   const lo = from ? ids.indexOf(from) : hi; // oldest selected
+  const known = hi >= 0 && lo >= hi; // false for a link to commits a force-push removed
   const [run, setRun] = useState<[number, number]>(); // the ticked run while the list is open, applied on Save
   // The list sits in the top layer so the sidebar cannot clip it; place it under the button and start from what is shown.
   const open = (e: { newState: string }) => {
     if (e.newState !== 'open') return;
-    setRun(hi >= 0 ? [hi, lo] : undefined);
+    setRun(known ? [hi, lo] : undefined);
     const r = trigger.current!.getBoundingClientRect();
-    Object.assign(pop.current!.style, { top: `${r.bottom + 4}px`, left: `${r.left}px` });
+    Object.assign(pop.current!.style, { top: `${r.bottom + 4}px`, left: `${r.left}px`, maxHeight: `min(36rem, calc(100vh - ${r.bottom + 12}px))` });
   };
   const save = () => {
     pop.current?.hidePopover();
@@ -81,9 +82,10 @@ export function CommitRange({ commits, commit, from, onPick }: {
   return (
     <>
       <button ref={trigger} className="range-trigger" popoverTarget="commit-range" aria-haspopup="dialog" aria-label="Changes to show">
-        <Icon name={hi < 0 ? 'layers' : 'commit'} />
+        <Icon name={!commit ? 'layers' : 'commit'} />
         <span className="range-trigger-text">
-          {hi < 0 ? <>All changes <span className="muted">· {plural(commits.length)}</span></>
+          {!commit ? <>All changes <span className="muted">· {plural(commits.length)}</span></>
+            : !known ? <>Unknown selection <span className="muted">· not in this PR's commits</span></>
             : hi === lo ? first(commits[hi])
             : <>{plural(lo - hi + 1)} <span className="muted">of {commits.length}</span></>}
         </span>

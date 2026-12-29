@@ -1,5 +1,5 @@
 // Comment UI shared by the inline diff and the overview: existing threads, drafts and the composer.
-import { useState, type KeyboardEvent } from 'react';
+import { useState, type KeyboardEvent, type ReactNode } from 'react';
 import { isTextComment, lineSpan, THREAD_STATUSES, type Thread, type ThreadStatus } from './ado.ts';
 import { drafts as store, type Draft, type ReplyDraft, type StatusDraft, type ThreadDraft } from './drafts.ts';
 import { Avatar, Icon, Markdown, timeAgo } from './ui.tsx';
@@ -63,8 +63,9 @@ export const lineOf = (c: NonNullable<Thread['threadContext']>) => {
   return start && lineSpan(start.line, end?.line);
 };
 
-export function ThreadCard({ thread, drafts, me, repo, pr, showPath, lines }: {
-  thread: Thread; drafts: Draft[]; me: string; repo: string; pr: number; showPath?: boolean; lines?: string;
+/** `showPath`, `href` (the file under Files) and `code` (the commented lines) are for threads shown away from their diff. */
+export function ThreadCard({ thread, drafts, me, repo, pr, showPath, href, code, lines }: {
+  thread: Thread; drafts: Draft[]; me: string; repo: string; pr: number; showPath?: boolean; href?: string; code?: ReactNode; lines?: string;
 }) {
   const [replying, setReplying] = useState(false);
   const comments = thread.comments.filter(isTextComment);
@@ -74,18 +75,23 @@ export function ThreadCard({ thread, drafts, me, repo, pr, showPath, lines }: {
   const resolved = status !== 'active' && status !== 'pending';
   const [collapsed, setCollapsed] = useState(resolved && !replies.length && !pendingStatus);
 
+  const c = showPath && thread.threadContext;
+  const path = c && <code>{c.filePath.split('/').pop()}{lineOf(c) ? `:${lineOf(c)}` : ''}</code>;
+
   const setStatus = (next: ThreadStatus) =>
     next === status ? pendingStatus && store.remove(pendingStatus.id) : store.setStatus({ repo, pr, threadId: thread.id, status: next });
 
   return (
     <div className={`thread ${resolved ? 'thread-resolved' : ''}`}>
       <div className="thread-head">
-        <button className="thread-toggle" onClick={() => setCollapsed(!collapsed)} aria-expanded={!collapsed}>
+        <button className="thread-toggle" onClick={() => setCollapsed(!collapsed)} aria-expanded={!collapsed} aria-label={path ? 'Comment thread' : undefined}>
           <Icon name={collapsed ? 'chevronRight' : 'chevronDown'} size={14} />
           {lines && <span className="muted">{lines}</span>}
-          {showPath && thread.threadContext ? <code>{thread.threadContext.filePath.split('/').pop()}{lineOf(thread.threadContext) ? `:${lineOf(thread.threadContext)}` : ''}</code>
-            : collapsed ? <span className="thread-summary">{comments[0]?.author.displayName}: {comments[0]?.content?.slice(0, 80)}</span> : null}
+          {showPath && !path && !collapsed && <span className="muted">General comment</span>}
+          {!path && collapsed && <span className="thread-summary">{comments[0]?.author.displayName}: {comments[0]?.content?.slice(0, 80)}</span>}
         </button>
+        {path && <span className="thread-path">{href ? <a href={href} title={`Open ${c.filePath} under Files`}>{path}</a> : path}
+          {collapsed && <span className="muted"> {comments[0]?.content?.slice(0, 80)}</span>}</span>}
         {pendingStatus && <span className="pill pill-warning">Draft: was {THREAD_STATUSES[status] ?? status}</span>}
         <label className={`status-select tone-${pendingStatus ? 'warning' : resolved ? 'success' : 'brand'}`}>
           <span className="sr-only">Thread status</span>
@@ -96,6 +102,7 @@ export function ThreadCard({ thread, drafts, me, repo, pr, showPath, lines }: {
       </div>
       {!collapsed && (
         <>
+          {code}
           {comments.map((c) => (
             <div key={c.id} className="comment">
               <Avatar name={c.author.displayName} />

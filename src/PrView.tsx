@@ -1,16 +1,19 @@
-import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type PointerEvent as ReactPointerEvent, type ToggleEvent as ReactToggleEvent } from 'react';
 import {
-  branch, createThread, getCommitChanges, getLineStats, getPullRequest, isTextComment, lineSpan, listChanges, listIterations, listPrCommits, listPrWorkItems, listThreads, replyToThread,
+  branch, createThread, getCachedBlob, getCommitChanges, getLineStats, getPullRequest, isTextComment, lineSpan, listChanges, listIterations, listPrCommits, listPrWorkItems, listThreads, replyToThread,
   setThreadStatus, THREAD_STATUSES, vote, VOTES, type Change, type PrCommit, type PullRequest, type Thread, type ThreadStatus,
 } from './ado.ts';
 import { navigate, useApp } from './App.tsx';
-import { DiffPane } from './DiffPane.tsx';
+import { anchorOf, useHighlighter } from './CodeDiff.tsx';
+import { DiffPane, isBinary, isData, langOf } from './DiffPane.tsx';
 import { drafts as store, isThreadDraft, publishOrder, threadBody, usePrDrafts, type Draft, type ReplyDraft, type StatusDraft, type ThreadDraft } from './drafts.ts';
 import { fileIconUrl } from './file-icons.ts';
 import { CommitRange, Commits } from './Commits.tsx';
 import { changeBadge, FileTree, LineCounts } from './FileTree.tsx';
 import { Composer, DraftComment, lineOf, NewThreadDraft, ThreadCard } from './Threads.tsx';
+import { mark, resolvedId } from './inbox.ts';
 import { saved } from './state.ts';
+import { timeline } from './timeline.ts';
 import { buildTree, flatten, foldersContaining } from './tree.ts';
 import { Avatar, ErrorBox, Icon, Markdown, Spinner, timeAgo, useAsync, VOTE_STYLE } from './ui.tsx';
 
@@ -29,7 +32,10 @@ export function PrView({ repoId, prId, tab }: { repoId: string; prId: number; ta
   }, [repoId, prId]);
   // Not part of the load above: the PR opens without waiting for its commits (only the Commits tab and the Files picker use them).
   const commits = useAsync(() => listPrCommits(repoId, prId), [repoId, prId]);
-  const d = data.data;
+  // A failed reload keeps the PR on screen: replacing the page would throw away the submit dialog and the summary typed in it.
+  const loaded = useRef(data.data);
+  if (data.data) loaded.current = data.data;
+  const d = loaded.current;
   const stats = useAsync(async () => (d ? getLineStats(repoId, d.it.commonRefCommit.commitId, d.it.sourceRefCommit.commitId, d.changes) : undefined), [d]);
   // Files can show one commit or a run of them instead of the whole PR (#/pr/…/files?commit=<newest sha>&from=<oldest sha>).
   const query = new URLSearchParams(location.hash.split('?')[1]);
@@ -38,9 +44,9 @@ export function PrView({ repoId, prId, tab }: { repoId: string; prId: number; ta
   const range = commit && `${from}..${commit}`;
   const commitData = useAsync(async () => (commit ? { range, commit, ...(await getCommitChanges(repoId, commit, from)) } : undefined), [repoId, range]);
   const cd = commitData.data?.range === range ? commitData.data : undefined; // never a previous selection's files while the next loads
-  const commitStats = useAsync(async () => (cd ? getLineStats(repoId, cd.parent, cd.commit, cd.changes) : undefined), [cd]);
+  const commitStats = useAsync(async () => (cd?.parent ? getLineStats(repoId, cd.parent, cd.commit, cd.changes) : undefined), [cd]);
 
-  if (data.error) return <main className="page"><ErrorBox error={data.error} /></main>;
+  if (!d && data.error) return <main className="page"><ErrorBox error={data.error} /></main>;
   if (!d) return <main className="page"><Spinner label="Loading pull request…" /></main>;
 
   const { pr } = d;
@@ -55,7 +61,6 @@ export function PrView({ repoId, prId, tab }: { repoId: string; prId: number; ta
           <h1>{pr.title} <span className="muted">!{pr.pullRequestId}</span></h1>
           <div className="pr-meta">
             {pr.isDraft ? <span className="pill">Draft</span> : <span className="pill pill-brand">Active</span>}
-            <Avatar name={pr.createdBy.displayName} size={20} />
             <span><strong>{pr.createdBy.displayName}</strong> wants to merge <code>{branch(pr.sourceRefName)}</code> into <code>{branch(pr.targetRefName)}</code> · {timeAgo(pr.creationDate)}</span>
           </div>
         </div>
@@ -68,7 +73,7 @@ export function PrView({ repoId, prId, tab }: { repoId: string; prId: number; ta
       </header>
 
       <nav className="tabs" aria-label="Pull request sections">
-        <a href={base} aria-current={tab === 'overview' ? 'page' : undefined}>Overview <span className="tab-count">{d.threads.filter((t) => !t.threadContext).length}</span></a>
+        <a href={base} aria-current={tab === 'overview' ? 'page' : undefined}>Overview <span className="tab-count">{d.threads.length}</span></a>
         <a href={`${base}/commits`} aria-current={tab === 'commits' ? 'page' : undefined}>
           Commits {commits.data && <span className="tab-count">{commits.data.length}</span>}
         </a>
@@ -77,9 +82,10 @@ export function PrView({ repoId, prId, tab }: { repoId: string; prId: number; ta
           {stats.data && <LineCounts s={totals} />}
         </a>
       </nav>
+      {data.error && <ErrorBox error={`Could not refresh this pull request: ${data.error}`} />}
 
       {tab === 'overview'
-        ? <Overview pr={pr} threads={d.threads} drafts={drafts} repoId={repoId} me={me?.name ?? 'You'} iteration={d.it.id} />
+        ? <Overview pr={pr} changes={d.changes} base={base} threads={d.threads} drafts={drafts} repoId={repoId} me={me?.name ?? 'You'} iteration={d.it.id} />
         : tab === 'commits' ? <Commits commits={commits} base={base} />
         : commit && commitData.error ? <main className="page"><ErrorBox error={commitData.error} /></main>
         : commit && !cd ? <main className="page"><Spinner label={from === commit ? 'Loading commit…' : 'Loading commits…'} /></main>
@@ -92,10 +98,16 @@ export function PrView({ repoId, prId, tab }: { repoId: string; prId: number; ta
   );
 }
 
-function Overview({ pr, threads, drafts, repoId, me, iteration }: { pr: PullRequest; threads: Thread[]; drafts: Draft[]; repoId: string; me: string; iteration: number }) {
-  const general = threads.filter((t) => !t.threadContext);
-  const fileThreads = threads.filter((t) => t.threadContext);
-  const newGeneral = drafts.filter(isThreadDraft).filter((x) => !x.path);
+function Overview({ pr, changes, base, threads, drafts, repoId, me, iteration }: { pr: PullRequest; changes: Change[]; base: string; threads: Thread[]; drafts: Draft[]; repoId: string; me: string; iteration: number }) {
+  const reviews = useMemo(() => timeline(threads), [threads]);
+  const newThreads = drafts.filter(isThreadDraft);
+  const [writing, setWriting] = useState(false);
+  const card = (t: Thread) => {
+    const path = t.threadContext?.filePath;
+    const change = changes.find((c) => c.item.path === path); // missing for a general comment, or when a later push undid the file's changes
+    return <ThreadCard key={t.id} thread={t} drafts={drafts} me={me} repo={repoId} pr={pr.pullRequestId} showPath
+      href={change && `${base}/files?${new URLSearchParams({ file: change.item.path })}`} code={change && <CommentedCode thread={t} change={change} repoId={repoId} />} />;
+  };
   const { repos } = useApp();
   const projectUrl = repos.find((r) => r.id === repoId)?.webUrl.split('/_git/')[0];
   const workItems = useAsync(() => listPrWorkItems(repoId, pr.pullRequestId), [repoId, pr.pullRequestId]);
@@ -117,17 +129,35 @@ function Overview({ pr, threads, drafts, repoId, me, iteration }: { pr: PullRequ
           {pr.description ? <Markdown text={pr.description} /> : <p className="muted">No description.</p>}
         </section>
         <section className="card">
-          <h2>Discussion</h2>
-          {general.map((t) => <ThreadCard key={t.id} thread={t} drafts={drafts} me={me} repo={repoId} pr={pr.pullRequestId} />)}
-          {newGeneral.map((x) => <NewThreadDraft key={x.id} draft={x} me={me} />)}
-          <Composer autoFocus={false} placeholder="Add a general comment…" onSave={(text) => store.add({ repo: repoId, pr: pr.pullRequestId, iteration, text })} />
+          <h2>Timeline</h2>
+          <div className="timeline">
+            {writing
+              ? <Composer placeholder="Add a general comment…" onCancel={() => setWriting(false)}
+                  onSave={(text) => { store.add({ repo: repoId, pr: pr.pullRequestId, iteration, text }); setWriting(false); }} />
+              : <button className="reply-input" onClick={() => setWriting(true)}>Add a general comment…</button>}
+            {newThreads.length > 0 && (
+              <ReviewGroup defaultOpen head={<><strong>Your next review</strong><span className="pill pill-warning">{newThreads.length} draft{newThreads.length === 1 ? '' : 's'}</span></>}>
+                {newThreads.map((x) => <NewThreadDraft key={x.id} draft={x} me={me} lines={x.path && `${x.path}${x.start ? `:${lineSpan(x.start, x.end)}` : ''}${x.side === 'left' ? ' (old)' : ''}`} />)}
+              </ReviewGroup>
+            )}
+            {reviews.map((r) => {
+              const n = r.threads.length;
+              const open = r.threads.filter((t) => ['active', 'pending'].includes(t.status ?? 'active')).length;
+              const hasDraft = r.threads.some((t) => drafts.some((x) => !isThreadDraft(x) && x.threadId === t.id));
+              const replies = r.threads.reduce((sum, t) => sum + t.comments.filter(isTextComment).length - 1, 0);
+              return (
+                <ReviewGroup key={r.id} defaultOpen={open > 0 || hasDraft} head={<>
+                  <Avatar name={r.author.displayName} />
+                  <span className="review-group-title"><strong>{r.author.displayName}</strong> {n > 1 ? `reviewed · ${n} comments` : 'commented'}
+                    <span className="muted">{replies > 0 && ` · ${replies} ${replies === 1 ? 'reply' : 'replies'}`} · {timeAgo(r.when)}</span></span>
+                  <span className="review-group-excerpt muted">{r.first.content}</span>
+                  {open > 0 ? <span className="pill pill-brand">{n > 1 ? `${open} open` : 'Open'}</span> : <span className="pill pill-success">Resolved</span>}
+                </>}>{r.threads.map(card)}</ReviewGroup>
+              );
+            })}
+            {!reviews.length && !newThreads.length && <p className="muted">No comments yet.</p>}
+          </div>
         </section>
-        {fileThreads.length > 0 && (
-          <section className="card">
-            <h2>File comments</h2>
-            {fileThreads.map((t) => <ThreadCard key={t.id} thread={t} drafts={drafts} me={me} repo={repoId} pr={pr.pullRequestId} showPath />)}
-          </section>
-        )}
       </div>
       <aside className="overview-side">
         <section className="card">
@@ -171,6 +201,50 @@ function Overview({ pr, threads, drafts, repoId, me, iteration }: { pr: PullRequ
   );
 }
 
+/** Comments sent together, collapsible as one. Collapsing only hides them, so a reply being typed is kept. */
+function ReviewGroup({ head, defaultOpen, children }: { head: ReactNode; defaultOpen: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <details className="review-group" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary><Icon name={open ? 'chevronDown' : 'chevronRight'} size={14} />{head}</summary>
+      <div className="review-group-body">{children}</div>
+    </details>
+  );
+}
+
+/** The lines a comment is about, from the side of the diff it was made on. */
+function CommentedCode({ thread, change, repoId }: { thread: Thread; change: Change; repoId: string }) {
+  const { theme } = useApp();
+  const at = anchorOf(thread);
+  const start = at?.start ?? 0, end = at?.line ?? 0;
+  const id = at && !isData(change.item.path) ? (at.side === 'left' ? change.item.originalObjectId : change.item.objectId) : undefined;
+  const blob = useAsync(() => getCachedBlob(repoId, id), [repoId, id]);
+  const lang = langOf(change.item.path);
+  const hl = useHighlighter(lang);
+  const lines = useMemo(() => (!blob.data || isBinary(blob.data) ? [] : blob.data.split(/\r?\n/).slice(0, end)), [blob.data, end]);
+  // Highlighted from the top of the file, so a comment inside a multi-line string or comment gets the right colors. Same size limit as the diff.
+  const tokens = useMemo(() => {
+    const engine = hl?.getHighlighterEngine();
+    if (!engine?.getLoadedLanguages().includes(lang) || lines.length > hl!.maxLineToIgnoreSyntax) return undefined;
+    return engine.codeToTokensBase(lines.join('\n'), { lang: lang as never, theme: `github-${theme}` });
+  }, [hl, lang, lines, theme]);
+  if (!at || !id) return null;
+  if (blob.error) return <ErrorBox error={blob.error} />;
+  if (blob.data === undefined) return <Spinner label="Loading code…" />;
+  const shown = lines.slice(start - 1);
+  if (!shown.length) return null;
+  return (
+    <div className="thread-code" role="region" aria-label={at.side === 'left' ? 'Commented code (old version)' : 'Commented code'} tabIndex={0}>
+      {shown.map((l, i) => (
+        <div key={i} className="thread-code-line">
+          <span className="thread-code-num" aria-hidden>{start + i}</span>
+          <span>{tokens?.[start - 1 + i]?.map((t) => <span key={t.offset} style={{ color: t.color }}>{t.content}</span>) ?? l}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 const WORK_ITEM_FIELDS = [
   ['Description', 'System.Description'],
   ['Repro steps', 'Microsoft.VSTS.TCM.ReproSteps'], // bugs have this instead of a description
@@ -199,12 +273,15 @@ function Files({ commits, commit, from, changes, threads, drafts, stats, repoId,
   const [collapsed, setCollapsedSet] = useState<Set<string>>(new Set());
   const setCollapsed = (paths: string[], collapse: boolean) =>
     setCollapsedSet((s) => { const n = new Set(s); for (const p of paths) if (collapse) n.add(p); else n.delete(p); return n; });
-  // Ticking the last unviewed file of a folder collapses that folder, the same as marking the whole folder viewed.
+  // Marking a file viewed opens the next unviewed one. Ticking the last unviewed file of a folder also collapses
+  // that folder, the same as marking the whole folder viewed.
   const toggleViewed = (c: Change) => {
     const next = setViewed([c], !isViewed(c));
     if (!next[c.item.path]) return;
     const done = foldersContaining(tree, c.item.path).find((f) => flatten(f.children).every((x) => next[x.item.path] === (x.item.objectId ?? 'deleted')));
     if (done) setCollapsed([done.path], true);
+    const following = ordered.slice(ordered.indexOf(c) + 1).find((x) => !isViewed(x));
+    if (following) select(following);
   };
 
   const tree = useMemo(() => buildTree(changes.filter((c) => c.item.path.toLowerCase().includes(query.toLowerCase())), (c) => c.item.path), [changes, query]);
@@ -220,6 +297,11 @@ function Files({ commits, commit, from, changes, threads, drafts, stats, repoId,
   const current = changes.find((c) => c.item.path === selected) ?? ordered[0];
   const idx = ordered.indexOf(current);
   const diffRef = useRef<HTMLDivElement>(null);
+  const viewTrigger = useRef<HTMLButtonElement>(null);
+  const placeViewSettings = (e: ReactToggleEvent<HTMLDivElement>) => {
+    const r = viewTrigger.current!.getBoundingClientRect();
+    Object.assign(e.currentTarget.style, { top: `${r.bottom + 4}px`, right: `${document.documentElement.clientWidth - r.right}px` });
+  };
   useEffect(() => {
     diffRef.current?.scrollTo({ top: 0 });
     document.querySelector('.tree-file[aria-current]')?.scrollIntoView({ block: 'nearest' }); // keeps j/k in view
@@ -287,19 +369,22 @@ function Files({ commits, commit, from, changes, threads, drafts, stats, repoId,
               {current.item.path}
             </span>
           </code>
-          <LineCounts s={stats?.get(current.item.path)} />
+          <LineCounts s={stats?.get(current.item.path)} type={current.changeType} />
           <span className={`change-badge tone-${tone}`} title={current.changeType}>{letter}</span>
           <span className="topbar-spacer" />
-          <div className="segmented" role="group" aria-label="Diff layout" title={oneSided ? 'Added and deleted files are always unified' : undefined}>
-            <button aria-pressed={split && !oneSided} disabled={oneSided} onClick={() => pref('split', setSplit)(true)}>Split</button>
-            <button aria-pressed={!split || oneSided} disabled={oneSided} onClick={() => pref('split', setSplit)(false)}>Unified</button>
-          </div>
-          <label className="check"><input type="checkbox" checked={wrap} onChange={(e) => pref('wrap', setWrap)(e.target.checked)} />Wrap</label>
           <label className="check check-viewed" title="Viewed (v)"><input type="checkbox" checked={isViewed(current)} onChange={() => toggleViewed(current)} aria-keyshortcuts="v" />Viewed</label>
           <span className="file-nav">
             <button className="icon-button" disabled={idx <= 0} onClick={() => select(ordered[idx - 1])} aria-label="Previous file" title="Previous file (k)" aria-keyshortcuts="k"><Icon name="chevronLeft" size={16} /></button>
             <span className="file-index">{idx + 1}/{ordered.length}</span>
             <button className="icon-button" disabled={idx >= ordered.length - 1} onClick={() => select(ordered[idx + 1])} aria-label="Next file" title="Next file (j)" aria-keyshortcuts="j"><Icon name="chevronRight" size={16} /></button>
+            <button ref={viewTrigger} className="icon-button" popoverTarget="view-settings" aria-haspopup="dialog" aria-label="View settings" title="View settings"><Icon name="settings" size={16} /></button>
+            <div id="view-settings" className="range-pop view-pop" popover="auto" role="dialog" aria-label="View settings" onBeforeToggle={placeViewSettings}>
+              <div className="segmented" role="group" aria-label="Diff layout" title={oneSided ? 'Added and deleted files are always unified' : undefined}>
+                <button aria-pressed={split && !oneSided} disabled={oneSided} onClick={() => pref('split', setSplit)(true)}>Split</button>
+                <button aria-pressed={!split || oneSided} disabled={oneSided} onClick={() => pref('split', setSplit)(false)}>Unified</button>
+              </div>
+              <label className="check"><input type="checkbox" checked={wrap} onChange={(e) => pref('wrap', setWrap)(e.target.checked)} />Wrap</label>
+            </div>
           </span>
         </div>
         <div className="diff-scroll" ref={diffRef}>
@@ -363,7 +448,10 @@ function SubmitDialog({ pr, drafts, threads, iteration, repoId, summary, setSumm
       for (const x of publishOrder(drafts)) {
         if (isThreadDraft(x)) await createThread(repoId, pr.pullRequestId, threadBody(x));
         else if (x.kind === 'reply') await replyToThread(repoId, pr.pullRequestId, x.threadId, x.parentCommentId, x.text);
-        else await setThreadStatus(repoId, pr.pullRequestId, x.threadId, x.status);
+        else {
+          await setThreadStatus(repoId, pr.pullRequestId, x.threadId, x.status);
+          mark([resolvedId(pr, x.threadId, x.status)], 'done'); // your own change is no news in your inbox
+        }
         store.remove(x.id); // only once posted, so a failure keeps the rest
       }
       if (verdict !== null && me) await vote(repoId, pr.pullRequestId, me.id, verdict);

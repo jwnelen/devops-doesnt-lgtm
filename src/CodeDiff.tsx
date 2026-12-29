@@ -30,7 +30,7 @@ export function anchorOf(x: Thread | ThreadDraft): { side: Side; start: number; 
 }
 
 /** The adapter preloads ~35 languages; any other grammar shiki has (YAML, PowerShell, Razor…) is fetched the first time a file needs it. */
-function useHighlighter(lang: string) {
+export function useHighlighter(lang: string) {
   const [ready, setReady] = useState<{ hl: DiffHighlighter; lang: string }>();
   useEffect(() => {
     let live = true;

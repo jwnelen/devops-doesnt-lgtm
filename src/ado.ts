@@ -46,6 +46,7 @@ export type Thread = {
   id: number;
   status?: string;
   publishedDate: string;
+  lastUpdatedDate?: string;
   comments: Comment[];
   isDeleted?: boolean;
   properties?: Record<string, { $value: string }>;
@@ -119,9 +120,14 @@ const files = (changes: Change[]) => changes.filter((c) => !c.item.isFolder)
 export const listPrCommits = async (repo: string, pr: number) =>
   (await json<{ value: PrCommit[] }>(`${prPath(repo, pr)}/commits?$top=500&${API}`)).value;
 
-/** What the commits oldest..newest changed together, against oldest's first parent. These have no changeTrackingId: commits are read-only here. */
+/** What the commits oldest..newest changed together, against oldest's first parent (none for a root commit). These have no changeTrackingId: commits are read-only here. */
 export async function getCommitChanges(repo: string, newest: string, oldest = newest) {
-  const parent = (await json<{ parents: string[] }>(`${repoPath(repo)}/commits/${oldest}?${API}`)).parents[0];
+  const parent = (await json<{ parents?: string[] }>(`${repoPath(repo)}/commits/${oldest}?${API}`)).parents?.[0];
+  if (!parent) { // nothing came before, so every file at newest is an added one
+    const { value } = await json<{ value: Change['item'][] }>(`${repoPath(repo)}/items?recursionLevel=Full`
+      + `&versionDescriptor.version=${newest}&versionDescriptor.versionType=commit&${API}`);
+    return { parent, changes: files(value.map((item) => ({ changeTrackingId: 0, changeType: 'add', item }))) };
+  }
   // shortcut: one page of up to 2000 files, like listChanges.
   const res = await json<{ changes: Change[] }>(`${repoPath(repo)}/diffs/commits?baseVersion=${parent}&baseVersionType=commit`
     + `&targetVersion=${newest}&targetVersionType=commit&diffCommonCommit=false&$top=2000&${API}`);
@@ -144,6 +150,17 @@ export const countComments = async (repo: string, pr: number) =>
 export async function getBlob(repo: string, objectId?: string): Promise<string> {
   if (!objectId) return ''; // added or deleted file
   return (await ado(`${repoPath(repo)}/blobs/${objectId}?$format=octetStream&${API}`)).text();
+}
+
+const blobs = new Map<string, Promise<string>>(); // objectIds are content hashes, so caching forever is safe
+export function getCachedBlob(repo: string, objectId?: string): Promise<string> {
+  if (!objectId) return Promise.resolve('');
+  let blob = blobs.get(objectId);
+  if (!blob) {
+    blobs.set(objectId, (blob = getBlob(repo, objectId)));
+    blob.catch(() => blobs.delete(objectId)); // a failed load is tried again next time
+  }
+  return blob;
 }
 
 /** +/- line counts per path, via the same API the Azure DevOps UI uses. It accepts at most 10 files per call. */

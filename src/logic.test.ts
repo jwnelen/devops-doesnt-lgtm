@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { buildTree, flatten, folderPaths, foldersContaining } from './tree.ts';
-import { fileDiffParam, lineSpan, proxiedImage, stackLinks, toggleRange, type PullRequest, type Thread } from './ado.ts';
+import { fileDiffParam, getCommitChanges, lineSpan, proxiedImage, stackLinks, toggleRange, type PullRequest, type Thread } from './ado.ts';
 import { isAllowed } from '../server/proxy.mjs';
 
 // drafts.ts touches localStorage on import.
 globalThis.localStorage = { getItem: () => null, setItem: () => {} } as unknown as Storage;
 const { threadBody, publishOrder } = await import('./drafts.ts');
 const { inboxEvents } = await import('./inbox.ts');
+const { timeline } = await import('./timeline.ts');
 
 test('tree merges single-child folders and lists folders first', () => {
   const tree = buildTree(['/src/app/b.ts', '/src/app/a.ts', '/src/app/lib/c.ts', '/README.md'], (p) => p);
@@ -301,4 +302,41 @@ test('ticking commits keeps one unbroken run', () => {
   assert.deepEqual(toggleRange([2, 5], 2), [3, 5]);
   assert.deepEqual(toggleRange([2, 5], 3), [2, 2]);
   assert.equal(toggleRange([2, 2], 2), undefined);
+});
+
+test('a root commit lists every file as added instead of diffing against a missing parent', async (t) => {
+  const urls: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    urls.push(url);
+    return Response.json(url.includes('/items?') ? { value: [{ path: '/', isFolder: true }, { path: '/a.ts', objectId: 'o1' }] } : { parents: [] });
+  });
+  const { parent, changes } = await getCommitChanges('r', 'new', 'root');
+  assert.equal(parent, undefined);
+  assert.deepEqual(changes.map((c) => [c.changeType, c.item.path, c.item.objectId]), [['add', '/a.ts', 'o1']]);
+  assert.ok(urls[1].includes('versionDescriptor.version=new&'));
+});
+
+test('timeline groups comments sent together, newest first; replies leave a thread where it started', () => {
+  const ann = { id: 'ann', displayName: 'Ann' }, bob = { id: 'bob', displayName: 'Bob' };
+  const c = (id: number, author: typeof ann, time: string) =>
+    ({ id, parentCommentId: 0, author, publishedDate: `2026-01-01T${time}Z`, commentType: 'text' });
+  const threads: Thread[] = [
+    { id: 1, publishedDate: '', comments: [c(1, ann, '10:00:00'), c(2, bob, '12:00:00')] },
+    { id: 2, publishedDate: '', comments: [c(1, ann, '10:00:08')], threadContext: { filePath: '/a.cs' } },
+    { id: 3, publishedDate: '', comments: [c(1, ann, '10:00:16')] }, // 16 s after the first, but 8 s after the previous one
+    { id: 4, publishedDate: '', comments: [c(1, bob, '10:00:05')] }, // someone else in between does not split Ann's review
+    { id: 5, publishedDate: '', comments: [c(1, ann, '10:01:00')] },
+  ];
+  assert.deepEqual(timeline(threads).map((r) => [r.author.id, r.threads.map((t) => t.id)]), [['ann', [5]], ['ann', [1, 2, 3]], ['bob', [4]]]);
+});
+
+test('inbox lists comments resolved later, not ones posted closed or resolved along with your own reply', () => {
+  const pr = { pullRequestId: 5, repository: { id: 'r', name: 'Repo' } } as Parameters<typeof inboxEvents>[0];
+  const t = (id: number, status: string, updated: string, replyBy?: string): Thread => ({
+    id, status, publishedDate: '2026-01-01T10:00:00Z', lastUpdatedDate: `2026-01-01T${updated}Z`,
+    comments: [['me', '10:00:00'], ...(replyBy ? [[replyBy, '11:00:00']] : [])].map(([who, time], i) =>
+      ({ id: i + 1, parentCommentId: i, author: { id: who, displayName: who }, publishedDate: `2026-01-01T${time}Z`, commentType: 'text' })),
+  });
+  const events = inboxEvents(pr, [t(1, 'fixed', '12:00:00'), t(2, 'active', '12:00:00'), t(3, 'closed', '10:00:00'), t(4, 'fixed', '11:00:01', 'me'), t(5, 'closed', '12:00:00', 'me')], 'me');
+  assert.deepEqual(events.map((e) => [e.id, e.kind]), [['r/5/1/fixed', 'resolved'], ['r/5/5/closed', 'resolved']]);
 });
