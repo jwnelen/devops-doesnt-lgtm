@@ -12,8 +12,12 @@ const CHANGE_BADGE: [RegExp, string, string][] = [
 ];
 export const changeBadge = (type: string) => CHANGE_BADGE.find(([re]) => re.test(type))!;
 
-export const LineCounts = ({ s }: { s?: LineStats }) =>
-  s ? <span className="line-counts"><span className="added">+{s.added}</span><span className="deleted">−{s.deleted}</span></span> : null;
+/** An added or deleted file shows only the side that exists; without a type (the PR totals) both show. */
+export const LineCounts = ({ s, type = '' }: { s?: LineStats; type?: string }) =>
+  s ? <span className="line-counts">
+    {!/delete/.test(type) && <span className="added">+{s.added}</span>}
+    {!/add/.test(type) && <span className="deleted">−{s.deleted}</span>}
+  </span> : null;
 
 type Props = {
   nodes: TreeNode<Change>[];
@@ -98,7 +102,7 @@ function Nodes({ nodes, depth, openMenu, menuPath, ...p }: Props & { depth: numb
           <img className="file-icon" src={fileIconUrl(c.item.path)} alt="" />
           <span className="tree-name">{n.name}</span>
           {count ? <span className="count-badge"><Icon name="message" size={12} />{count}</span> : null}
-          {p.viewed(c) ? <Icon name="checkmark" size={14} /> : <LineCounts s={p.stats?.get(c.item.path)} />}
+          {p.viewed(c) ? <Icon name="checkmark" size={14} /> : <LineCounts s={p.stats?.get(c.item.path)} type={c.changeType} />}
           <span className={`change-badge tone-${tone}`} title={c.changeType}>{letter}</span>
         </button>
       </li>

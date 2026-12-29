@@ -5,7 +5,7 @@ import { Inbox } from './Inbox.tsx';
 import { PrList } from './PrList.tsx';
 import { PrView } from './PrView.tsx';
 import { saved } from './state.ts';
-import { Avatar, ErrorBox, Icon, Spinner, useAsync, type Async } from './ui.tsx';
+import { ErrorBox, Icon, Spinner, useAsync, type Async } from './ui.tsx';
 
 export type Theme = 'light' | 'dark';
 type AppCtx = { me?: { id: string; name: string }; meError?: string; repos: Repo[]; favorites: Repo[]; theme: Theme; inbox?: Async<InboxEvent[] | undefined> };
@@ -30,13 +30,24 @@ export function App() {
   const repos = useAsync(listRepos, []);
   const me = useAsync(getMe, []);
   const favoriteIds = useAsync(listFavoriteRepoIds, []);
-  // Fetched once here so the nav can count unread events; reload the page to fetch again.
+  // Fetched once here so the nav can count unread events.
   const inbox = useAsync(async () => {
     if (!me.data) return undefined;
     const prs = await listProjectPullRequests(me.data.id);
     const threads = await Promise.all(prs.map((p) => listPrThreads(p.repository.id, p.pullRequestId)));
     return prs.flatMap((p, i) => inboxEvents(p, threads[i], me.data!.id)).sort((a, b) => b.when.localeCompare(a.when));
   }, [me.data?.id]);
+  // Coming back to the browser tab fetches the inbox again, at most once a minute unless the last try failed.
+  useEffect(() => {
+    let last = Date.now();
+    const on = () => {
+      if (!inbox.error && Date.now() - last < 60_000) return;
+      last = Date.now();
+      inbox.reload();
+    };
+    addEventListener('focus', on);
+    return () => removeEventListener('focus', on);
+  }, [inbox.reload, inbox.error]);
   const marks = useInbox();
   const unread = inbox.data?.filter((e) => !marks[e.id]).length ?? 0;
 
@@ -57,7 +68,7 @@ export function App() {
             <a className="topbar-link" href="#/inbox" aria-current={route === 'inbox' ? 'page' : undefined}>Inbox{unread > 0 && <span className="topbar-badge" aria-label={`${unread} unread`}>{unread}</span>}</a>
           </nav>
           <span className="topbar-spacer" />
-          {me.data && <span className="topbar-user"><Avatar name={me.data.providerDisplayName} size={24} />{me.data.providerDisplayName}</span>}
+          {me.data && <span className="topbar-user">{me.data.providerDisplayName}</span>}
           <button className="icon-button" onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')} aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} theme`}>
             <Icon name={theme === 'light' ? 'dark' : 'light'} />
           </button>

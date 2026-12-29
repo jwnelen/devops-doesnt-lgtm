@@ -1,4 +1,4 @@
-# DevOps doesn't LGTM
+# DevOps doesn't LGTM: a better pull request review UI for Azure DevOps
 
 ### AI writes the code. You review it. Azure DevOps makes that unnecessarily difficult.
 
@@ -47,8 +47,8 @@ https://dev.azure.com/{organization}/{project}/_git/{repository}
 
 - **PR list**: PRs per repository or across all repos, colored by what they need, with filters, reviewer votes and your draft count.
 - **Stacked PRs**: a PR that targets another open PR's branch is marked as stacked on it, and the PR underneath shows what sits on top, so you know which to merge first.
-- **Inbox**: votes, comments and replies others left on your open PRs, with *Read* and *Done* marks and an unread count in the top bar.
-- **File tree**: resizable tree with change types, +/− lines, comment counts, a filter and *Viewed* checkboxes that reset when a file changes.
+- **Inbox**: votes, comments and replies others left on your open PRs, and comments that were resolved (Azure DevOps does not say by whom), with *Read* and *Done* marks and an unread count in the top bar.
+- **File tree**: resizable tree with change types, +/− lines, comment counts, a filter and *Viewed* checkboxes that open the next unviewed file and reset when a file changes.
 - **Favorites**: the repos you starred in Azure DevOps come first, as one-click chips.
 - **File icons**: from the VS Code Material Icon Theme.
 - **Jupyter notebooks**: diffed cell by cell with rendered Markdown and outputs, comments landing on the right line of the raw `.ipynb`.
@@ -56,7 +56,7 @@ https://dev.azure.com/{organization}/{project}/_git/{repository}
 - **Commits**: newest first with the latest marked; open one to view its changes on its own, read-only.
 - **Inline comments**: comment on either side of any line, or drag from **+** to comment on several (or click a line number, Shift-click another and click **+**), shown as *Lines 7–16*, and reply to or change the status of existing threads.
 - **Drafts**: comments, replies and status changes stay editable drafts on your machine until you submit, also across browsers and restarts.
-- **Overview**: description, reviewers, linked work items, general discussion and all file comments in one place. Images pasted into descriptions, comments and work items load through the local proxy, signed in.
+- **Overview**: description, reviewers, linked work items and one timeline of all general, file and line comments, newest first, with comments sent together grouped as one collapsible review. Images pasted into descriptions, comments and work items load through the local proxy, signed in.
 - **Submit review**: lists your comments and each thread status you are changing (*Active → Resolved*), then posts all drafts at once with an optional vote, keeping any that fail.
 - **Themes**: light and dark, with Instrument Sans and [Lucide](https://lucide.dev) icons.
 
@@ -65,6 +65,24 @@ https://dev.azure.com/{organization}/{project}/_git/{repository}
 - **Azure DevOps Services only** (`dev.azure.com` and `*.visualstudio.com`). Azure DevOps Server (on-premises) is not supported yet.
 - **One project at a time.** Switch with `npx devops-doesnt-lgtm setup`.
 - **Reviewing, not managing PRs.** It cannot create, edit, complete or abandon pull requests, edit or delete comments once posted, or attach files. Use Azure DevOps for those.
+
+## FAQ
+
+### Can I batch pull request comments in Azure DevOps, like a pending review on GitHub?
+
+With this app, yes. Every comment, reply and status change stays a draft on your machine until you click **Submit review**, which posts them all together with an optional vote.
+
+### Do my teammates or Azure DevOps admins need to install anything?
+
+No. It is not an Azure DevOps extension. You run it yourself, and your comments and votes show up in Azure DevOps as usual, under your own name.
+
+### Does it support stacked pull requests?
+
+It recognizes them: a PR that targets another open PR's branch is marked as stacked on it. It does not create, rebase or merge stacks.
+
+### Does it review the code with AI?
+
+No. It is made for people reviewing code themselves.
 
 ## Privacy and security
 

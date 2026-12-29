@@ -30,13 +30,13 @@ export function anchorOf(x: Thread | ThreadDraft): { side: Side; start: number; 
 }
 
 /** The adapter preloads ~35 languages; any other grammar shiki has (YAML, PowerShell, Razor…) is fetched the first time a file needs it. */
-function useHighlighter(lang: string) {
+export function useHighlighter(lang: string) {
   const [ready, setReady] = useState<{ hl: DiffHighlighter; lang: string }>();
   useEffect(() => {
     let live = true;
     (highlighter ??= getDiffViewHighlighter()).then(async (hl) => {
       const engine = hl.getHighlighterEngine()!;
-      if (!engine.getLoadedLanguages().includes(lang)) await engine.loadLanguage(lang as never).catch(() => {}); // unknown to shiki: plain text
+      if (!engine.getLoadedLanguages().includes(lang)) try { await engine.loadLanguage(lang as never); } catch { /* unknown to shiki (it throws right away): plain text */ }
       if (live) setReady({ hl, lang });
     });
     return () => { live = false; };

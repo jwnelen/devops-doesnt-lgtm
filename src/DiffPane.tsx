@@ -1,6 +1,6 @@
 import { getLang } from '@git-diff-view/react';
 import { useEffect, useMemo, useState } from 'react';
-import { getBlob, lineSpan, type Change, type Thread } from './ado.ts';
+import { getCachedBlob, lineSpan, type Change, type Thread } from './ado.ts';
 import type { Theme } from './App.tsx';
 import { anchorOf, CodeDiff, emptyItems, itemsAt, type LineItems, type Side } from './CodeDiff.tsx';
 import { drafts as store, isThreadDraft, type Draft, type ThreadDraft } from './drafts.ts';
@@ -8,14 +8,13 @@ import { NotebookDiff } from './Notebook.tsx';
 import { parseNotebook } from './notebook.ts';
 import { Composer, NewThreadDraft, ThreadCard } from './Threads.tsx';
 import { ErrorBox, Spinner } from './ui.tsx';
-const blobs = new Map<string, Promise<string>>(); // objectIds are content hashes, so caching forever is safe
 
 // Extensions shiki knows under another name.
 const LANG_ALIASES: Record<string, string> = { csproj: 'xml', fsproj: 'xml', vbproj: 'xml', props: 'xml', targets: 'xml', resx: 'xml', config: 'xml', nuspec: 'xml', xaml: 'xml', csx: 'csharp',
   psm1: 'powershell', psd1: 'powershell', Dockerfile: 'docker', cshtml: 'razor', arb: 'json', ipynb: 'json', R: 'r' };
-const langOf = (path: string) => { const l = getLang(path.split('/').pop()!); return LANG_ALIASES[l] ?? l; };
-const isBinary = (s: string) => s.slice(0, 8000).includes('\u0000');
-const isData = (path: string) => /\.(csv|parquet)$/i.test(path); // data files can be huge and are not reviewed, so never fetched
+export const langOf = (path: string) => { const l = getLang(path.split('/').pop()!); return LANG_ALIASES[l] ?? l; };
+export const isBinary = (s: string) => s.slice(0, 8000).includes('\u0000');
+export const isData = (path: string) => /\.(csv|parquet)$/i.test(path); // data files can be huge and are not reviewed, so never fetched
 
 export function DiffPane({ change, repo, pr, iteration, threads, drafts, me, theme, split, wrap, readOnly }: {
   change: Change; repo: string; pr: number; iteration: number; threads: Thread[]; drafts: Draft[]; me: string; theme: Theme; split: boolean; wrap: boolean;
@@ -30,8 +29,7 @@ export function DiffPane({ change, repo, pr, iteration, threads, drafts, me, the
     if (isData(change.item.path)) return;
     let live = true;
     setContent(undefined);
-    const load = (id?: string) => { if (!id) return Promise.resolve(''); if (!blobs.has(id)) blobs.set(id, getBlob(repo, id)); return blobs.get(id)!; };
-    Promise.all([load(change.item.originalObjectId), load(change.item.objectId)])
+    Promise.all([getCachedBlob(repo, change.item.originalObjectId), getCachedBlob(repo, change.item.objectId)])
       .then(([o, n]) => live && setContent({ old: o, new: n }), (e) => live && setContent({ old: '', new: '', error: String(e.message) }));
     return () => { live = false; };
   }, [repo, change]);

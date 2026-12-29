@@ -2,7 +2,7 @@
 import DOMPurify from 'dompurify';
 import { marked } from 'marked';
 import { proxiedImage } from './ado.ts';
-import { useCallback, useEffect, useState, type CSSProperties, type DependencyList } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type DependencyList } from 'react';
 import arrowLeft from 'lucide-static/icons/arrow-left.svg';
 import checkmark from 'lucide-static/icons/check.svg';
 import chevronDown from 'lucide-static/icons/chevron-down.svg';
@@ -20,6 +20,7 @@ import folder from 'lucide-static/icons/folder.svg';
 import gitPr from 'lucide-static/icons/git-pull-request.svg';
 import layers from 'lucide-static/icons/layers.svg';
 import circleDot from 'lucide-static/icons/circle-dot.svg';
+import settings from 'lucide-static/icons/settings-2.svg';
 import star from 'lucide-static/icons/star.svg';
 import external from 'lucide-static/icons/external-link.svg';
 import message from 'lucide-static/icons/message-square.svg';
@@ -29,7 +30,7 @@ import dark from 'lucide-static/icons/moon.svg';
 import light from 'lucide-static/icons/sun.svg';
 import undo from 'lucide-static/icons/undo-2.svg';
 
-const ICONS = { layers, arrowLeft, checkmark, chevronDown, chevronLeft, chevronRight, circleDot, clock, close, code, commit, copy, del, edit, file, folder, external, gitPr, message, send, search, star, dark, light, undo };
+const ICONS = { layers, arrowLeft, checkmark, chevronDown, chevronLeft, chevronRight, circleDot, clock, close, code, commit, copy, del, edit, file, folder, external, gitPr, message, send, search, settings, star, dark, light, undo };
 export type IconName = keyof typeof ICONS;
 
 /** Lucide SVGs used as a mask, so they take the current text color. */
@@ -68,10 +69,13 @@ export type Async<T> = { data?: T; error?: string; loading: boolean; reload: () 
 export function useAsync<T>(fn: () => Promise<T>, deps: DependencyList): Async<T> {
   const [state, setState] = useState<{ data?: T; error?: string; loading: boolean }>({ loading: true });
   const [tick, setTick] = useState(0);
+  const lastTick = useRef(0);
   useEffect(() => {
     let live = true;
+    const reloading = tick !== lastTick.current; // same deps, so the data on screen is still right if this fails
+    lastTick.current = tick;
     setState((s) => ({ ...s, loading: true, error: undefined }));
-    fn().then((data) => live && setState({ data, loading: false }), (e) => live && setState({ error: String(e.message ?? e), loading: false }));
+    fn().then((data) => live && setState({ data, loading: false }), (e) => live && setState((s) => ({ data: reloading ? s.data : undefined, error: String(e.message ?? e), loading: false })));
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...deps, tick]);

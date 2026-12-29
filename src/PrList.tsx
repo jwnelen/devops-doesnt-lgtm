@@ -2,17 +2,21 @@ import { useMemo, useState, type CSSProperties } from 'react';
 import { branch, countComments, listProjectPullRequests, listPullRequests, stackLinks, type PullRequest } from './ado.ts';
 import { useApp } from './App.tsx';
 import { usePrDrafts } from './drafts.ts';
+import { ALL, RepoPicker } from './RepoPicker.tsx';
 import { Avatar, ErrorBox, hueOf, Icon, Spinner, timeAgo, useAsync, VOTE_STYLE } from './ui.tsx';
 
 type Filter = 'all' | 'review' | 'mine';
-const ALL = '*'; // repo picker value for every repository in the project
 const FILTERS: [Filter, string][] = [['all', 'Open'], ['review', 'Review requested'], ['mine', 'Created by me']];
 
 export function PrList() {
-  const { repos, favorites, me } = useApp();
+  const { favorites, me } = useApp();
   const [repoId, setRepoId] = useState(() => localStorage.getItem('repo') ?? '');
   const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState<Filter>('review');
+  const [filter, setFilterState] = useState<Filter>(() => {
+    const f = (localStorage.getItem('prFilter') as Filter) ?? 'review';
+    return repoId === ALL && f === 'all' ? 'review' : f; // same reason as in pick()
+  });
+  const setFilter = (f: Filter) => { setFilterState(f); localStorage.setItem('prFilter', f); };
   const prs = useAsync(async () => (repoId === ALL ? listProjectPullRequests() : repoId ? listPullRequests(repoId) : []), [repoId]);
 
   const pick = (id: string) => {
@@ -30,22 +34,7 @@ export function PrList() {
 
   return (
     <main className="page">
-      <div className="page-head">
-        <h1>Pull requests</h1>
-        <label className="field">
-          <select value={repoId} onChange={(e) => pick(e.target.value)} aria-label="Repository">
-            <option value="">Choose a repository</option>
-            <option value={ALL}>All repositories</option>
-            {favorites.length > 0 && <optgroup label="Favorites">{favorites.map((r) => <option key={r.id} value={r.id}>★ {r.name}</option>)}</optgroup>}
-            <optgroup label="Repositories">{repos.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</optgroup>
-          </select>
-        </label>
-      </div>
-      {favorites.length > 0 && (
-        <div className="favorites" role="group" aria-label="Favorite repositories">
-          {favorites.map((r) => <button key={r.id} className="chip" aria-pressed={r.id === repoId} onClick={() => pick(r.id === repoId ? ALL : r.id)}><Icon name="star" size={13} />{r.name}</button>)}
-        </div>
-      )}
+      <RepoPicker title="Pull requests" repoId={repoId} pick={pick} />
 
       {!repoId ? (
         <div className="empty">
