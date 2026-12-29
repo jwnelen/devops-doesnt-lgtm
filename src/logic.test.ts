@@ -123,6 +123,21 @@ test('proxy refuses other hosts and sites, and survives a bad request', async ()
   assert.equal(await call({ host: 'localhost:4747' }, '/local/state/%E0'), 400); // bad escape: an error, not a crash
 });
 
+test('state is saved when its folder does not exist yet', async () => {
+  const { createStateStore } = await import('../server/proxy.mjs');
+  const { mkdtemp, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const dir = await mkdtemp(join(tmpdir(), 'lgtm-'));
+  try {
+    const store = createStateStore(join(dir, 'new', 'state.json'));
+    await store.set('k', 1);
+    assert.deepEqual(await store.read(), { k: 1 });
+  } finally {
+    await rm(dir, { recursive: true });
+  }
+});
+
 test('publish order is threads, replies, statuses', () => {
   const ds = publishOrder([
     { id: '1', repo: 'r', pr: 1, kind: 'status', threadId: 1, status: 'fixed' },

@@ -1,8 +1,8 @@
 // Local-only proxy to Azure DevOps so the PAT never reaches the browser, plus the saved review state
 // (drafts, viewed files) in a file, so every address and browser sees the same drafts. Mounted into Vite (dev and preview).
 import { exec } from 'node:child_process';
-import { readFile, rename, writeFile } from 'node:fs/promises';
-import { extname, join, sep } from 'node:path';
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { dirname, extname, join, sep } from 'node:path';
 import { promisify } from 'node:util';
 
 export function loadConfig(envFile) {
@@ -85,6 +85,7 @@ export function createStateStore(file) {
     const run = queue.then(async () => {
       const state = await read();
       if (value === null) delete state[key]; else state[key] = value;
+      await mkdir(dirname(file), { recursive: true }); // only setup creates the config folder, and env vars skip setup
       await writeFile(file + '.tmp', JSON.stringify(state));
       await rename(file + '.tmp', file);
     });

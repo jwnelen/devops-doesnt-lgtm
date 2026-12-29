@@ -309,7 +309,7 @@ function Files({ commits, commit, from, changes, threads, drafts, stats, repoId,
   // j/k: next/previous file, v: toggle viewed. A ref holds the latest handler, so one listener serves every render.
   const onKey = useRef<(e: KeyboardEvent) => void>(undefined);
   onKey.current = (e) => {
-    const typing = e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable]');
+    const typing = e.target instanceof Element && e.target.closest('input:not([type=checkbox]), textarea, select, [contenteditable]');
     if (e.metaKey || e.ctrlKey || e.altKey || typing || document.querySelector('dialog[open], :popover-open')) return;
     if (e.key === 'j' && idx < ordered.length - 1) select(ordered[idx + 1]);
     else if (e.key === 'k' && idx > 0) select(ordered[idx - 1]);

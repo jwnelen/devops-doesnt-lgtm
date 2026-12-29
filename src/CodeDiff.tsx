@@ -36,7 +36,7 @@ export function useHighlighter(lang: string) {
     let live = true;
     (highlighter ??= getDiffViewHighlighter()).then(async (hl) => {
       const engine = hl.getHighlighterEngine()!;
-      if (!engine.getLoadedLanguages().includes(lang)) await engine.loadLanguage(lang as never).catch(() => {}); // unknown to shiki: plain text
+      if (!engine.getLoadedLanguages().includes(lang)) try { await engine.loadLanguage(lang as never); } catch { /* unknown to shiki (it throws right away): plain text */ }
       if (live) setReady({ hl, lang });
     });
     return () => { live = false; };
